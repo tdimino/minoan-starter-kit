@@ -467,14 +467,14 @@ class GateTests(Base):
         self.assertIn("spend rule", err)
 
     def test_daily_ceiling_blocks_even_with_approval(self):
-        self.config.write_text(json.dumps({"daily_ceiling_usd": 0.05}))
+        self.config.write_text(json.dumps({"daily_ceiling_usd": 0.05, "default_route": "openrouter"}))
         code, _, err = self.run_cli("run", "raw", "Say hello", "--approved-usd", "5")
         self.assertEqual(code, ge.EXIT_GATE)
         self.assertEqual(Stub.calls, 0)
         self.assertIn("Daily ceiling", err)
 
     def test_config_gate_is_read(self):
-        self.config.write_text(json.dumps({"gate_usd": 0.01}))
+        self.config.write_text(json.dumps({"gate_usd": 0.01, "default_route": "openrouter"}))
         code, _, _ = self.run_cli("run", "raw", "Say hello")
         self.assertEqual(code, ge.EXIT_GATE)
 
@@ -511,7 +511,8 @@ class GateTests(Base):
 class EgressTests(Base):
     def setUp(self):
         super().setUp()
-        self.config.write_text(json.dumps({"egress_denylist": ["person@example.org"], "gate_usd": 1.0}))
+        self.config.write_text(json.dumps({"egress_denylist": ["person@example.org"], "gate_usd": 1.0,
+                                           "default_route": "openrouter"}))
 
     def test_denied_address_in_a_packed_file(self):
         self.write("notes.md", "line one\ncontact: Person@Example.org\n")

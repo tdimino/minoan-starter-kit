@@ -7,12 +7,14 @@ How a run through `agy` (Antigravity CLI 1.5.14) is confined, what was measured 
 ```
 agy --print <prompt> --model <slug> --sandbox --disable-slash-commands
     --output-format stream-json --print-timeout <N>s
-    --settings '<json>' --agent orch-<profile> [--mode accept-edits]
+    --settings '<json>' --agent orch-<profile> [--json-schema '<json>'] [--mode accept-edits]
 ```
 
 - `<slug>` joins model and effort: `gemini-4-neon-high`, `gemini-4-hydrogen-medium`, `gemini-3.8-flash-low`. `agy models` lists them. Argon has no `xhigh`.
 - `--settings` applies to the one run and is never saved:
   `{"agentMode": "", "toolPermission": "proceed-in-sandbox", "enableTerminalSandbox": true, "useG1Credits": false, "permissions": {"deny": [...]}}`.
+- `--json-schema` is passed when `--schema <file>` is given (validated JSON, egress-scanned before launch). When the `result` event carries `structured_output`, `agy_client.absorb()` extracts it as the response.
+- `--attach` validates workspace-local PDF/image paths (refusing outside-workspace, unsupported, credentials, denied-folder, or withheld files before launch) and instructs the delegate in the prompt to open them with its file viewer.
 - `--dangerously-skip-permissions` is never passed.
 - `--mode accept-edits` is passed for `builder` only.
 
@@ -96,3 +98,4 @@ The second row is why the review profiles stayed on Neon: once the reading caugh
 - Whether `agy` matches rule paths without regard to case on APFS.
 - Whether Antigravity's telemetry is on: read **Enable Telemetry** under `/config` in the `agy` TUI.
 - Quota use at medium effort, and for the same brief over a smaller folder.
+- Live `--json-schema` (`structured_output` payload shape) and `--attach` (headless file viewer on PDFs/images in `--sandbox`)—verified against stubs in `test_agy_route.py`, live check still owed.

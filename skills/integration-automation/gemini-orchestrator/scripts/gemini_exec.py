@@ -51,10 +51,10 @@ DEFAULTS = {
     "agy_timeout_minutes": 20,
     "agy_idle_seconds": 300,     # a run with no step for this long is stopped
     "profiles": {
-        # A profile without "routes" has the direct route only.
+        # Every shipped profile defaults to agy (Antigravity CLI subscription quota); OpenRouter is opt-in via --direct.
         "default": {"model": "neon", "effort": "medium", "routes": ["agy"]},
-        "raw": {"model": "neon", "effort": "medium"},
-        "reader": {"model": "neon", "effort": "medium"},
+        "raw": {"model": "neon", "effort": "medium", "routes": ["agy", "openrouter"]},
+        "reader": {"model": "neon", "effort": "medium", "routes": ["agy", "openrouter"]},
         # On the agy route one review at high effort cost about a quarter of the week's plan quota and most of a
         # five-hour window, on Neon and on Hydrogen alike (2026-11-22). `agy -p /usage` lags a run by some minutes.
         "reviewer": {"model": "neon", "effort": "high", "routes": ["agy", "openrouter"]},
@@ -64,8 +64,8 @@ DEFAULTS = {
         "debugger": {"model": "neon", "effort": "high", "routes": ["agy"]},
         # The one profile that writes on the agy route; on the direct route it returns whole files as text.
         "builder": {"model": "neon", "effort": "medium", "routes": ["agy", "openrouter"], "access": "write"},
-        "extractor": {"model": "hydrogen", "effort": "low"},
-        "seer": {"model": "neon", "effort": "medium"},
+        "extractor": {"model": "hydrogen", "effort": "low", "routes": ["agy", "openrouter"]},
+        "seer": {"model": "neon", "effort": "medium", "routes": ["agy", "openrouter"]},
         "chat": {"model": "hydrogen", "effort": "low", "routes": ["agy", "openrouter"]},
     },
 }
@@ -191,19 +191,23 @@ def direct_only(cwd: Path, config: dict) -> str | None:
 
 
 def route_for(args, config: dict) -> str:
-    """Which route this call takes. An explicit --via or --direct is obeyed or refused, never silently changed."""
-    routes = profile_of(args, config).get("routes") or ["openrouter"]
+    """Which route this call takes. Defaults to agy; OpenRouter is never chosen silently under direct_only_paths."""
+    routes = profile_of(args, config).get("routes") or ["agy", "openrouter"]
     asked = "openrouter" if args.direct else args.via
     if asked and asked not in routes:
         raise Usage(f"profile '{args.profile}' has no {asked} route; it has: {', '.join(routes)}")
     forced = direct_only(Path.cwd(), config)
-    if forced and (asked == "agy" or routes == ["agy"]):
+    if forced:
+        if asked == "openrouter":
+            return "openrouter"
+        if "openrouter" in routes:
+            raise Usage(f"this folder is under or holds {forced}, where nothing goes through agy "
+                        f"(direct_only_paths in config.json). Pass --direct (or --via openrouter) explicitly to "
+                        f"use OpenRouter.")
         raise Usage(f"this folder is under or holds {forced}, where nothing goes through agy (direct_only_paths in "
-                    f"config.json). Use a profile with a direct route and --context.")
+                    f"config.json). Use a profile with a direct route and pass --direct with --context.")
     if asked:
         return asked
-    if forced:
-        return "openrouter"
     return config["default_route"] if config["default_route"] in routes else routes[0]
 
 
@@ -312,7 +316,7 @@ def approval_needed(prep: dict, approved: float | None) -> str | None:
 
 # --- the agy route ----------------------------------------------------------------------------------------------
 
-DIRECT_ONLY_FLAGS = [("attach", "--attach"), ("schema", "--schema"), ("session", "--session"), ("cache", "--cache"),
+DIRECT_ONLY_FLAGS = [("session", "--session"), ("cache", "--cache"),
                      ("redact", "--redact"), ("zdr", "--zdr"), ("stream_reasoning", "--stream-reasoning"),
                      ("approved_usd", "--approved-usd"), ("answer_tokens", "--answer-tokens"),
                      ("reasoning_tokens", "--reasoning-tokens"), ("allow_large", "--allow-large")]
@@ -339,6 +343,77 @@ def prepare_agy(args, config: dict) -> dict:
     if in_hints:
         raise Egress(in_hints)
     exempt = set(args.allow or [])
+    attached: list[str] = []
+    attached_paths: list[tuple[str, Path, Path]] = []
+    seen_attached: set[str] = set()
+    for raw in args.attach or []:
+        p = Path(raw)
+        try:
+            is_file = p.is_file()
+        except OSError as e:
+            raise Usage(f"cannot examine attachment {raw}: {e}") from e
+        if not is_file:
+            raise Usage(f"no such attachment: {raw}")
+        p_abs = p if p.is_absolute() else workspace / p
+        p_real = p.resolve()
+        rel = ac._inside(p_real, workspace)
+        if rel is None:
+            raise Usage(f"{raw} is outside {workspace}; agy can only open files inside the working folder. "
+                        f"Run from its folder, or pass --direct.")
+        for candidate in (raw, str(p_abs), rel, str(p_real)):
+            if cp.FORBIDDEN_NAME.search(candidate.replace(os.sep, "/")):
+                raise Egress([cp.Finding(rel, 0, "credentials file")])
+        for suffix in (p.suffix.lower(), p_real.suffix.lower()):
+            if suffix not in cp.IMAGE_TYPES and suffix != ".pdf":
+                raise Usage(f"{p.name}: only images and PDFs can be attached so far")
+        try:
+            if p_real.stat().st_size > ac.MAX_SCAN_BYTES:
+                raise Usage(f"attached file {rel} is too large to scan on agy")
+            data = p_real.read_bytes()
+        except OSError as e:
+            raise Usage(f"cannot read attachment {raw}: {e}") from e
+        att_exempt = exempt | ({rel} if raw in exempt or rel in exempt else set())
+        found_att = cp.scan([(rel, ac._text_for_scan(data))], addresses, exempt=att_exempt)
+        if found_att:
+            raise Egress(found_att)
+        key = rel.casefold()
+        if key not in seen_attached:
+            seen_attached.add(key)
+            attached.append(rel)
+            attached_paths.append((rel, p_abs, p_real))
+    in_attached = cp.scan([("<attach paths>", "\n".join(attached))], addresses)
+    if in_attached:
+        raise Egress(in_attached)
+    schema_arg = None
+    if args.schema:
+        sp = Path(args.schema)
+        try:
+            sp_is_file = sp.is_file()
+        except OSError as e:
+            raise Usage(f"cannot examine schema {args.schema}: {e}") from e
+        if not sp_is_file:
+            raise Usage(f"schema file not found: {args.schema}")
+        sp_real = sp.resolve()
+        schema_label = cp._display(sp)
+        for candidate in (args.schema, schema_label, str(sp_real)):
+            if cp.FORBIDDEN_NAME.search(candidate.replace(os.sep, "/")):
+                raise Egress([cp.Finding(schema_label, 0, "credentials file")])
+        try:
+            raw_schema = sp.read_text(encoding="utf-8")
+            schema_obj = json.loads(raw_schema)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+            raise Usage(f"invalid JSON schema in {args.schema}: {e}") from e
+        if not isinstance(schema_obj, dict):
+            raise Usage(f"invalid JSON schema in {args.schema}: top-level value must be a JSON object")
+        schema_decoded = json.dumps(schema_obj, ensure_ascii=False)
+        schema_exempt = exempt | ({schema_label} if args.schema in exempt or schema_label in exempt else set())
+        in_schema = cp.scan([(schema_label, raw_schema), (schema_label, schema_decoded), ("<schema path>", str(sp))],
+                            addresses, exempt=schema_exempt)
+        if in_schema:
+            raise Egress(in_schema)
+        schema_arg = json.dumps(schema_obj, separators=(",", ":"))
+        if len(schema_arg) > ac.MAX_SETTINGS_BYTES:
+            raise Usage(f"schema {args.schema} is too large for one command line")
     # agy loads two kinds of file by itself, with no tool step that a deny rule or the audit could see. An agent
     # folder named like one of this skill's personas could be loaded in the persona's place, so it stops the run.
     # AGENTS.md and GEMINI.md go to the model as they are, so they are scanned here like the brief.
@@ -360,6 +435,15 @@ def prepare_agy(args, config: dict) -> dict:
         raise Usage(f"profile '{args.profile}' writes, and these tracked files have uncommitted changes: "
                     f"{', '.join(edited)}. Commit them first, so the run's own changes can be told apart and undone.")
     rules, withheld = ac.deny_rules(workspace, addresses, exempt=exempt, write=write)
+    withheld_map = {k.casefold(): v for k, v in withheld}
+    for rel, p_abs, p_real in attached_paths:
+        why = withheld_map.get(rel.casefold())
+        if why:
+            if why in ("too large to scan", "could not be scanned"):
+                raise Usage(f"attached file {rel} was withheld ({why}) and cannot be read on agy")
+            raise Egress([cp.Finding(rel, 0, why)])
+        if ac._rule_blocked(p_abs, rules) or ac._rule_blocked(p_real, rules):
+            raise Usage(f"attached file {rel} sits inside a denied folder or link and cannot be read on agy")
     # The rules name paths, so a write run that renamed a parent folder would carry a withheld or untracked file
     # out from under its rule. Their state is recorded here and compared after the run.
     guarded = ac.guarded(workspace, withheld) if write else []
@@ -379,8 +463,9 @@ def prepare_agy(args, config: dict) -> dict:
         "write": write, "before": before, "guarded": guarded, "prints": ac.fingerprints(guarded),
         "rules_files": [str(p) for p in rules_files],
         "workspace": workspace, "slug": slug, "addresses": addresses, "exempt": exempt, "rules": rules,
-        "withheld": withheld, "seconds": seconds,
-        "prompt": ac.build_prompt(args.brief, workspace, hints, write=write),
+        "withheld": withheld, "seconds": seconds, "schema": schema_arg,
+        "prompt": ac.build_prompt(args.brief, workspace, hints, write=write, attachments=attached,
+                                  cite=not (schema_arg or args.profile in ("extractor", "seer"))),
         "agent": agent, "harness": harness,
         "quote": (f"1 run through agy on {slug}, agent {agent}, {access}, "
                   f"{len(rules)} deny rules ({len(withheld)} files withheld), {len(addresses)} denied "
@@ -421,7 +506,7 @@ def cmd_run_agy(args, config) -> int:
     workspace, slug = prep["workspace"], prep["slug"]
     agent = ac.install_persona(args.profile, prep["harness"], write=prep["write"])
     cmd = ac.build_command(ac.binary(), prep["prompt"], slug, ac.run_settings(prep["rules"]), seconds=prep["seconds"],
-                           agent=agent, write=prep["write"])
+                           agent=agent, write=prep["write"], schema=prep["schema"])
     for path, why in prep["withheld"]:
         print(f"withheld: {path} ({why})", file=sys.stderr)
     warn_no_addresses(prep)
@@ -786,8 +871,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--reasoning", help="effort; checked against the model's own list")
         p.add_argument("--answer-tokens", type=int, help="tokens to leave for the visible answer")
         p.add_argument("--reasoning-tokens", type=int, help="tokens set aside for reasoning (default by effort)")
-        p.add_argument("--context", nargs="+", action="extend", help="files, folders or globs to pack")
-        p.add_argument("--attach", nargs="+", action="extend", help="images or PDFs sent natively")
+        p.add_argument("--context", nargs="+", action="extend",
+                       help="files, folders or globs (file hints on agy; packed on --direct)")
+        p.add_argument("--attach", nargs="+", action="extend",
+                       help="images or PDFs (inspected in-workspace on agy; sent natively on --direct)")
         p.add_argument("--schema", help="JSON schema file for a structured answer")
         p.add_argument("--session", help="JSON file carrying the conversation between calls")
         p.add_argument("--cache", action="store_true", help="mark the pack as a cache breakpoint")
@@ -832,8 +919,8 @@ def main(argv: list[str] | None = None) -> int:
         print("Egress guard: this request would carry material that may not leave the machine.", file=sys.stderr)
         for f in e.findings:
             print(f"  {f.path}:{f.line}  {f.kind}", file=sys.stderr)
-        print("Remove the file from --context, use --redact for addresses, or --allow <path> for a false alarm on "
-              "a secret pattern.", file=sys.stderr)
+        print("Remove the file or flag, use --redact on --direct for addresses, or --allow <path> for a false alarm "
+              "on a secret pattern.", file=sys.stderr)
         return EXIT_EGRESS
     except oc.ClientError as e:
         print(f"OpenRouter: {e}", file=sys.stderr)

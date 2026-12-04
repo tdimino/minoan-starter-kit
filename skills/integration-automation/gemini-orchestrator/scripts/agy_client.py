@@ -464,25 +464,32 @@ def run_settings(rules: list[str]) -> dict:
     return settings
 
 
-def build_prompt(brief: str, workspace: Path, hints: list[str], *, write: bool = False) -> str:
+def build_prompt(brief: str, workspace: Path, hints: list[str], *, write: bool = False,
+                 attachments: list[str] | None = None, cite: bool = True) -> str:
     parts = [f"<task>\n{brief}\n</task>"]
     if hints:
         parts.append("Start with these files: " + ", ".join(hints))
+    if attachments:
+        parts.append("Open and inspect these attached files with your file viewer: " + ", ".join(attachments))
     may = ("You may create and edit files inside this folder; you cannot reach the network." if write
            else "You cannot write files or reach the network.")
-    parts.append(f"Work only inside this folder ({workspace}); asking for anything outside it ends the run with no "
-                 f"answer. {may} When you quote a file, cite it as "
-                 f"[path/from/this/folder:L12-L14] \"the exact words\".")
+    tail = (f"Work only inside this folder ({workspace}); asking for anything outside it ends the run with no "
+            f"answer. {may}")
+    if cite:
+        tail += ' When you quote a file, cite it as [path/from/this/folder:L12-L14] "the exact words".'
+    parts.append(tail)
     return "\n\n".join(parts)
 
 
 def build_command(agy: str, prompt: str, slug: str, settings: dict, *, seconds: float,
-                  agent: str | None = None, write: bool = False) -> list[str]:
+                  agent: str | None = None, write: bool = False, schema: str | None = None) -> list[str]:
     cmd = [agy, "--print", prompt, "--model", slug, "--sandbox", "--disable-slash-commands",
            "--output-format", "stream-json", "--print-timeout", f"{max(1, round(seconds))}s",  # agy reads 0s as no limit
            "--settings", json.dumps(settings)]
     if agent:
         cmd += ["--agent", agent]
+    if schema:
+        cmd += ["--json-schema", schema]
     if write:
         cmd += ["--mode", "accept-edits"]  # edits inside the folder go through unasked; nothing else is widened
     return cmd
@@ -554,7 +561,13 @@ def absorb(result: AgyResult, line: str, elapsed: float) -> None:
     elif kind == "result":
         r = body
         result.status = str(r.get("status") or "")
-        result.response = str(r.get("response") or "")
+        structured = r.get("structured_output")
+        if isinstance(structured, str) and structured.strip():
+            result.response = structured
+        elif structured is not None and not isinstance(structured, str):
+            result.response = json.dumps(structured, ensure_ascii=False, indent=2)
+        else:
+            result.response = str(r.get("response") or "")
         result.error = r.get("error") or r.get("message")
         result.usage = r.get("usage") if isinstance(r.get("usage"), dict) else {}
         result.conversation_id = r.get("conversation_id") or result.conversation_id
@@ -695,10 +708,22 @@ def _entry(shown: str, p: Path, data: bytes) -> dict:
 
 
 def _inside(p: Path, workspace: Path) -> str | None:
+    real = p.resolve()
+    ws = workspace.resolve()
     try:
-        return str(p.resolve().relative_to(workspace))
+        return str(real.relative_to(ws))
     except ValueError:
+        prefix = str(ws).casefold().rstrip(os.sep) + os.sep
+        if str(real).casefold().startswith(prefix):
+            return str(real)[len(prefix):]
         return None
+
+
+def _rule_blocked(path: Path, rules: list[str]) -> bool:
+    """Whether `path` or any ancestor directory matches a `read_file(...)` deny rule (case-insensitive for APFS)."""
+    denied = {r[len("read_file("):-1].casefold().rstrip(os.sep)
+              for r in rules if r.startswith("read_file(") and r.endswith(")")}
+    return any(str(part).casefold().rstrip(os.sep) in denied for part in (path, *path.parents))
 
 
 def audit(result: AgyResult, workspace: Path, addresses: list[str], *, cited: list[str] | None = None,

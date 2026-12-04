@@ -1,8 +1,8 @@
 # Gemini Orchestrator
 
-> Last updated: 2026-11-22 | Status: two routes built. The Antigravity route (`agy`) ran live for `default`, `researcher` and `reviewer`; `builder` is built and tested against a stub, its live check still owed. The direct route is as piloted on 2026-11-20 | Models: Gemini 4 Neon, Hydrogen, Carbon, Argon, Gemini 3.8 Flash, or any OpenRouter id on the direct route
+> Last updated: 2026-12-03 | Status: all 12 profiles default to the Antigravity CLI (`agy`) subscription quota; OpenRouter is opt-in via `--direct` / `--via openrouter` | Models: Gemini 4 Neon, Hydrogen, Carbon (`--direct` only), Argon, Gemini 3.8 Flash, or any OpenRouter id on `--direct`
 
-Hand one bounded task to a Gemini model by one of two routes.
+Hand one bounded task to a Gemini model. **Defaults to the Antigravity CLI (`agy`) subscription quota across all 12 profiles**; OpenRouter (`--direct`) runs only when explicitly specified.
 
 **The Antigravity route** runs the Antigravity CLI as a confined agent in the working folder, on the plan's quota:
 
@@ -36,7 +36,7 @@ Gemini 4 (reads the pack, answers once)
 | Delegate | Codex CLI, with a shell | Antigravity CLI, a file viewer and a sandboxed shell | One chat completion, no tools |
 | Finds its material | By exploring the repository | By exploring the folder, less what is withheld | Receives a pack Claude chose |
 | Billing | Codex subscription or OpenAI API | Antigravity plan quota | OpenRouter credits, quoted before sending |
-| Good for | Work that needs running code or writing files | Review, debugging and research over a folder; code from a spec | Large reads (1M-token window), PDFs and images, structured extraction |
+| Good for | Work that needs running code or writing files | Review, debugging, research, large reads, PDFs/images (`--attach`), structured extraction (`--schema`), and code from a spec | Explicit opt-in (`--direct`): Carbon, `--zdr`, `--session`, or cross-directory packs |
 
 ## Prerequisites
 
@@ -53,15 +53,17 @@ G=~/.claude/skills/gemini-orchestrator/scripts/gemini_exec.py
 
 cd <the folder to work in>
 uv run $G estimate reviewer "<brief>"               # agy: what is withheld and what would run; nothing is sent
-uv run $G run reviewer "<brief>"                    # agy, on plan quota
+uv run $G run reviewer "<brief>"                    # agy, on plan quota (default for all profiles)
+uv run $G run seer "Transcribe this page." --attach scan.pdf --model hydrogen   # agy, opens scan.pdf via view_file
+uv run $G run extractor "<brief>" --schema schema.json --context data/          # agy, uses --json-schema
 uv run $G run builder "Build what SPEC.md specifies."   # agy, writes in the folder; needs a clean git tree
-uv run $G run reviewer "<brief>" --direct --context src/ --approved-usd 2   # the same profile over OpenRouter
+
+# Explicit OpenRouter opt-in (--direct / --via openrouter):
+uv run $G estimate raw "<brief>" --direct --context src/                        # dollar quote; nothing is sent
+uv run $G run reviewer "<brief>" --direct --context src/ --approved-usd 2       # OpenRouter, billed in dollars
+uv run $G run seer "Transcribe this page." --direct --attach scan.pdf --model hydrogen
 
 uv run $G models                                    # today's ids, prices and efforts
-uv run $G estimate raw "<brief>" --context src/     # the quote; nothing is sent
-uv run $G run raw "<brief>" --context src/ docs/spec.md --model neon --reasoning high
-uv run $G run raw "Transcribe this page." --attach scan.pdf --model hydrogen
-uv run $G run reviewer "<brief>" --context src/auth/ tests/ docs/session.md
 uv run $G verify .subdaimon-output/gemini-reviewer-….md   # re-check the answer's quotations
 uv run $G spend                                     # totals from the ledger
 uv run $G failures                                  # the last failed calls, with timings and charges
@@ -71,28 +73,24 @@ Aliases: `neon`, `hydrogen`, `carbon`, `argon`, `flash`.
 
 ## Profiles
 
-Each profile is a persona in `agents/`, written for a model with no tools and sent as the system message after a
-shared preamble (`agents/_shared.md`): use only what is in the request, list what is missing under `MISSING:`
-instead of guessing, and cite as `[path:L12-L14] "exact words"`.
+All 12 profiles default to `agy` (Antigravity CLI subscription quota). Every `agy` profile has a harness persona in `agents/harness/` (frontmatter with name, tool list, `subagent: false`, and `commandExecutionPolicy: sandbox` where shell is used), joined to `agents/harness/_shared.md` (`_shared-write.md` for `builder`) and installed as `~/.gemini/config/agents/orch-<profile>/agent.md` when a run starts. The frontmatter is read strictly: a tool beyond the allowed list, a repeated or unknown key, or a list in another form stops the run.
 
-| Profile | Use for | Default | Returns |
-|---|---|---|---|
-| `reader` | a question over a large pack | neon, medium | answer, cited evidence, coverage |
-| `reviewer` | defects in code or a document | neon, high | ranked findings, each cited |
-| `adjudicator` | rival hypotheses, ambiguous evidence | neon, high | ranking, evidence matrix, decision |
-| `architect` | a design from existing code | neon, high | one design, build order, rejected alternatives |
-| `builder` | code from a spec | neon, medium | whole files as text |
-| `extractor` | records to JSON | hydrogen, low | JSON only |
-| `seer` | PDFs and images | neon, medium | transcription with doubt marked in place |
-| `chat` | open questions | hydrogen, low | a direct answer |
-| `raw` | no persona | neon, medium | whatever the brief asks |
+When `--direct` (or `--via openrouter`) is explicitly passed on one of the 9 dual-route profiles, the tool-less persona in `agents/` (with `agents/_shared.md` prepended, except `raw`) is sent as the system message.
 
-On the `agy` route the personas are in `agents/harness/`, each a frontmatter block (name, tool list,
-`subagent: false`) and a role, joined to `agents/harness/_shared.md` (`_shared-write.md` for `builder`) and
-installed as `~/.gemini/config/agents/orch-<profile>/agent.md` when a run starts. `default`, `researcher` and
-`debugger` exist on this route only; `reviewer`, `adjudicator`, `architect`, `builder` and `chat` have both, and
-`default_route` in `config.json` picks one (`agy` as shipped). The frontmatter is read strictly: a tool beyond the
-allowed list, a repeated or unknown key, or a list in another form stops the run.
+| Profile | Routes (default: `agy`) | Use for | Default | Returns |
+|---|---|---|---|---|
+| `default` | agy | a task with no special role | neon, medium | whatever the brief asks |
+| `researcher` | agy | a question answered by looking through a folder | neon, medium | answer, cited evidence, how it was found |
+| `debugger` | agy | root cause of a failure, with a reproduction | neon, high | cause, reproduction, proposed fix (not applied) |
+| `reader` | agy, direct | a question over a large folder or pack | neon, medium | answer, cited evidence, coverage |
+| `reviewer` | agy, direct | defects in code or a document | neon, high | ranked findings, each cited |
+| `adjudicator` | agy, direct | rival hypotheses, ambiguous evidence | neon, high | ranking, evidence matrix, decision |
+| `architect` | agy, direct | a design from existing code | neon, high | one design, build order, rejected alternatives |
+| `builder` | agy, direct | code from a spec | neon, medium | agy: files written in folder; direct: whole files as text |
+| `extractor` | agy, direct | records to JSON (pair with `--schema`) | hydrogen, low | JSON only |
+| `seer` | agy, direct | PDFs and images (pair with `--attach`) | neon, medium | transcription with doubt marked in place |
+| `chat` | agy, direct | open questions | hydrogen, low | a direct answer |
+| `raw` | agy, direct | minimal / no persona | neon, medium | whatever the brief asks |
 
 ## The Antigravity route's safeguards
 
@@ -105,8 +103,7 @@ allowed list, a repeated or unknown key, or a list in another form stops the run
   like the brief and listed in the manifest.
 - **No stock agent.** Every profile runs as a persona with a short tool list; without one `agy` can search the
   web past the sandbox.
-- **Direct-only folders.** `direct_only_paths` in `config.json`: a run from such a folder, or from one above or
-  below it, never goes through `agy`.
+- **Direct-only folders.** `direct_only_paths` in `config.json` (shipped empty `[]`): if paths are configured there, a run from such a folder, or from one above or below it, refuses `agy` and requires explicit `--direct` rather than silently falling back to OpenRouter.
 - **Credits.** Runs pass `useG1Credits: false`. If it is on in the saved settings the run is refused without
   `--approved-credits`.
 - **Audit.** After the run, what the machine showed the model is scanned again; a finding is exit 5.
@@ -127,8 +124,8 @@ and whitespace normalisation. The trailer reports `citations=verified/total`, an
 
 | Option | Meaning |
 |---|---|
-| `--context PATH ...` | Files, folders or globs to pack. Lines are numbered; `.gitignore` is honoured. |
-| `--attach FILE ...` | Images and PDFs, sent natively. |
+| `--context PATH ...` | Files, folders or globs (file hints on `agy`; packed with numbered lines on `--direct`, honouring `.gitignore`). |
+| `--attach FILE ...` | Images and PDFs (inspected in-workspace on `agy`; sent natively on `--direct`). |
 | `--model`, `--reasoning` | Checked against the model's own effort list before anything is sent. |
 | `--answer-tokens`, `--reasoning-tokens` | The answer's size and the allowance for reasoning. Together they are `max_tokens`. |
 | `--approved-usd N` | The ceiling agreed for this call. Required above the gate. |
@@ -142,9 +139,7 @@ and whitespace normalisation. The trailer reports `citations=verified/total`, an
 | `--approved-credits` | `agy` only: the user's go for a run that may be charged past the quota. |
 | `--timeout SECONDS` | 900 on the direct route; `agy_timeout_minutes` (20) on `agy`. |
 
-On the `agy` route `--context` paths are hints in the prompt, `--allow` exempts a file from the secret patterns,
-and `--attach`, `--schema`, `--session`, `--cache`, `--redact`, `--zdr`, `--stream-reasoning`, `--approved-usd`
-and the token options are refused.
+On the `agy` route `--context` paths are hints in the prompt, `--attach` names workspace PDFs/images to inspect via `view_file`, `--schema` passes a validated JSON schema through `agy --json-schema`, `--allow` exempts a file from the secret patterns, and `--session`, `--cache`, `--redact`, `--zdr`, `--stream-reasoning`, `--approved-usd`, `--allow-large`, and the token options are refused.
 
 ## Safeguards
 
@@ -208,7 +203,7 @@ Optional `config.json` in the skill folder:
               "reviewer": {"model": "neon", "effort": "high", "routes": ["agy", "openrouter"]}}}
 ```
 
-A profile without `routes` has the direct route only. `"access": "write"` marks a profile that may write
+A profile without `routes` defaults to `["agy", "openrouter"]` (picking `default_route`, shipped `agy`). `"access": "write"` marks a profile that may write
 (`builder`). Environment: `GEMINI_ORCH_CONFIG`, `GEMINI_ORCH_AGENTS`, `GEMINI_ORCH_AGY`,
 `GEMINI_ORCH_AGY_SETTINGS`, `GEMINI_ORCH_AGY_AGENTS` point the launcher at other files, as the tests do.
 
@@ -216,8 +211,8 @@ A profile without `routes` has the direct route only. `"access": "write"` marks 
 
 ```bash
 cd ~/.claude/skills/gemini-orchestrator/scripts
-uv run python -m unittest discover -s tests    # 165 tests against a local stub server and a stub agy; nothing is spent
-uv run python tests/mutants.py                 # breaks 201 lines one at a time and confirms the suite fails
+uv run python -m unittest discover -s tests    # 169 tests against a local stub server and a stub agy; nothing is spent
+uv run python tests/mutants.py                 # breaks 210 lines one at a time and confirms the suite fails
 ```
 
 The mutation check runs four mutants at a time (`MUTANT_JOBS` changes that) and copies the live `scripts/` and

@@ -119,14 +119,41 @@ class RouteTests(AgyBase):
         self.assertIn("plan's quota", err)
 
     def test_a_direct_profile_still_goes_to_openrouter_and_agy_is_not_started(self):
-        code, out, _ = self.run_cli("run", "raw", "Say hello.")
+        self.configure(profiles={"directonly": {"model": "neon", "effort": "medium", "routes": ["openrouter"]}})
+        (self.agents / "directonly.md").write_text("Direct only.")
+        code, out, _ = self.run_cli("run", "directonly", "Say hello.")
         self.assertEqual((code, out.strip()), (0, "Hello world"))
         self.assertEqual(Stub.calls, 1)
         self.assertIsNone(self.call())
 
+    def test_all_shipped_profiles_default_to_agy_unless_direct_is_passed(self):
+        for name in ("raw", "reader", "extractor", "seer"):
+            (self.agents / "harness" / f"{name}.md").write_text(
+                f"---\nname: orch-{name}\ntools:\n  - view_file\n  - run_command\nsubagent: false\n"
+                "commandExecutionPolicy: sandbox\n---\nAnswer.\n")
+            if name != "raw":
+                (self.agents / f"{name}.md").write_text(f"Direct {name}.")
+            code, _, err = self.run_cli("run", name, "x")
+            self.assertEqual(code, 0, f"{name}: {err}")
+            self.assertEqual(Stub.calls, 0, name)
+            self.assertEqual(self.call()["argv"][self.call()["argv"].index("--agent") + 1], f"orch-{name}")
+        code, _, err = self.run_cli("run", "raw", "x", "--direct")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(Stub.calls, 1)
+
+    def test_a_profile_without_routes_defaults_to_agy(self):
+        self.configure(profiles={"custom": {"model": "neon", "effort": "medium"}})
+        (self.agents / "harness" / "custom.md").write_text(
+            "---\nname: orch-custom\ntools:\n  - view_file\nsubagent: false\n---\nAnswer.\n")
+        code, _, err = self.run_cli("run", "custom", "x")
+        self.assertEqual(code, 0, err)
+        self.assertIsNotNone(self.call())
+        self.assertEqual(Stub.calls, 0)
+
     def test_a_route_the_profile_lacks_is_refused(self):
+        self.configure(profiles={"directonly": {"model": "neon", "effort": "medium", "routes": ["openrouter"]}})
         for argv in (["run", "default", "x", "--direct"], ["run", "default", "x", "--via", "openrouter"],
-                     ["run", "raw", "x", "--via", "agy"]):
+                     ["run", "directonly", "x", "--via", "agy"]):
             code, _, err = self.run_cli(*argv)
             self.assertEqual(code, 2, argv)
             self.assertIn("route", err)
@@ -147,15 +174,19 @@ class RouteTests(AgyBase):
         self.run_cli("run", "raw", "x")
         self.assertEqual(Stub.calls, 2)
 
-    def test_under_a_direct_only_folder_nothing_goes_through_agy(self):
+    def test_under_a_direct_only_folder_nothing_goes_through_agy_and_openrouter_requires_explicit_flag(self):
         both = {"model": "neon", "effort": "medium", "routes": ["agy", "openrouter"]}
         self.configure(direct_only_paths=[str(self.work.parent).upper()], profiles={"raw": both})
         code, _, err = self.run_cli("run", "default", "x")
         self.assertEqual(code, 2)
         self.assertIn("direct_only_paths", err)
         self.assertEqual(self.run_cli("run", "raw", "x", "--via", "agy")[0], 2)
+        code, _, err = self.run_cli("run", "raw", "x")
+        self.assertEqual(code, 2)
+        self.assertIn("--direct", err)
         self.assertIsNone(self.call())
-        self.assertEqual(self.run_cli("run", "raw", "x")[0], 0)  # falls to the direct route without being asked
+        self.assertEqual(Stub.calls, 0)  # never silently falls back to OpenRouter
+        self.assertEqual(self.run_cli("run", "raw", "x", "--direct")[0], 0)
         self.assertEqual(Stub.calls, 1)
 
     def test_a_sibling_folder_with_a_longer_name_is_not_direct_only(self):
@@ -209,6 +240,91 @@ class CommandTests(AgyBase):
         self.assertIn("Start with these files: src/a.py", prompt)
         self.assertIn("[path/from/this/folder:L12-L14]", prompt)
         self.assertEqual(self.run_cli("run", "default", "x", "--context", "missing.py")[0], 2)
+
+    def test_schema_on_agy_passes_json_schema_scans_egress_and_reads_structured_output(self):
+        schema_obj = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+        self.write("schema.json", json.dumps(schema_obj))
+        self.plan([INIT, result("", structured_output={"ok": True})])
+        code, out, err = self.run_cli("run", "default", "Extract.", "--schema", "schema.json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {"ok": True})
+        argv = self.call()["argv"]
+        self.assertEqual(json.loads(argv[argv.index("--json-schema") + 1]), schema_obj)
+        # Schema runs suppress the prose citation hint in the prompt
+        self.assertNotIn("[path/from/this/folder:L12-L14]", argv[argv.index("--print") + 1])
+        # Empty object structured_output is valid JSON, not an empty answer
+        self.plan([INIT, result("", structured_output={})])
+        code, out, err = self.run_cli("run", "default", "Extract.", "--schema", "schema.json")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {})
+        # Empty/whitespace string structured_output never clobbers a real response
+        self.plan([INIT, result("Hello world", structured_output="  ")])
+        code, out, err = self.run_cli("run", "default", "Extract.", "--schema", "schema.json")
+        self.assertEqual((code, out.strip()), (0, "Hello world"))
+        # Missing, invalid, non-UTF-8, or non-object JSON schema is a usage error
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "nope.json")[0], 2)
+        self.write("bad.json", "{not json")
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "bad.json")[0], 2)
+        (self.work / "bin.json").write_bytes(b"\xff\xfe\x00")
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "bin.json")[0], 2)
+        self.write("arr.json", "[]")
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "arr.json")[0], 2)
+        # Credentials file named as --schema is refused by egress
+        self.write("credentials.json", '{"type": "object"}')
+        (self.stub_dir / "call.json").unlink()
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "credentials.json")[0], 5)
+        self.assertIsNone(self.call())
+        # Denied address (including JSON \u0040 escape) inside schema is caught before calling agy
+        self.configure(egress_denylist=["planted@example.org"])
+        self.write("leak.json", '{"description": "planted\\u0040example.org"}')
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "leak.json")[0], 5)
+        self.assertIsNone(self.call())
+        # --allow exempts a false-alarm secret pattern in a schema, never a denied address
+        self.write("ok_secret.json", json.dumps({"description": "API_KEY=abcdefghijklmnop1234"}))
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "ok_secret.json")[0], 5)
+        self.plan([INIT, result("", structured_output={"ok": True})])
+        self.assertEqual(self.run_cli("run", "default", "x", "--schema", "ok_secret.json", "--allow", "ok_secret.json")[0], 0)
+
+    def test_attach_on_agy_validates_workspace_files_and_adds_prompt_hints(self):
+        self.write("scans/page.png", "PNGDATA")
+        self.write("docs/spec.pdf", "%PDF-1.4\n")
+        # Duplicate attachment is deduplicated in the prompt
+        code, _, err = self.run_cli("run", "default", "Transcribe.", "--attach", "scans/page.png", "docs/spec.pdf", "scans/page.png")
+        self.assertEqual(code, 0, err)
+        prompt = self.call()["argv"][self.call()["argv"].index("--print") + 1]
+        self.assertIn("Open and inspect these attached files with your file viewer: scans/page.png, docs/spec.pdf", prompt)
+        # Unsupported file type and symlink to unsupported target are refused
+        self.write("clip.mp3", "x")
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "clip.mp3")[0], 2)
+        self.write("notes.txt", "plain\n")
+        (self.work / "spoof.pdf").symlink_to(self.work / "notes.txt")
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "spoof.pdf")[0], 2)
+        # Missing file is refused
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "missing.pdf")[0], 2)
+        # File outside workspace is refused with a usage error (would trigger headless permission stop)
+        outside = self.work.parent / "outside.png"
+        outside.write_text("PNGDATA")
+        (self.stub_dir / "call.json").unlink()
+        code, _, err = self.run_cli("run", "default", "x", "--attach", str(outside))
+        self.assertEqual(code, 2)
+        self.assertIn("outside", err)
+        self.assertIsNone(self.call())
+        # Denied folder (.subdaimon-output) and symlinked dir are refused before launching agy
+        self.write(".subdaimon-output/chart.png", "PNGDATA")
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", ".subdaimon-output/chart.png")[0], 2)
+        self.write("real_dir/p.png", "PNGDATA")
+        (self.work / "link_dir").symlink_to(self.work / "real_dir", target_is_directory=True)
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "link_dir/p.png")[0], 2)
+        # Symlink with forbidden credentials name is refused by egress
+        (self.work / "secrets.pdf").symlink_to(self.work / "docs/spec.pdf")
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "secrets.pdf")[0], 5)
+        # Withheld file (including APFS case-swapped name and SKIP_DIRS file) is refused before calling agy
+        self.configure(egress_denylist=["planted@example.org"])
+        self.write("Bad.pdf", "%PDF-1.4 planted@example.org\n")
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "bad.pdf" if (self.work / "bad.pdf").exists() else "Bad.pdf")[0], 5)
+        self.write("node_modules/pkg/leak.pdf", "%PDF-1.4 planted@example.org\n")
+        self.assertEqual(self.run_cli("run", "default", "x", "--attach", "node_modules/pkg/leak.pdf")[0], 5)
+        self.assertIsNone(self.call())
 
     def test_agy_missing_is_a_failure_that_names_the_fix(self):
         with mock.patch.dict(os.environ, {"GEMINI_ORCH_AGY": str(self.stub_dir / "absent")}):
@@ -1200,9 +1316,10 @@ class PersonaTests(AgyBase):
         shipped = Path(ac.__file__).resolve().parent.parent / "agents" / "harness"
         import gemini_exec as ge
         with_agy = [p for p, spec in ge.DEFAULTS["profiles"].items() if "agy" in (spec.get("routes") or [])]
-        # `builder` joined on 2026-11-22 (Phase 3), and `default` is checked like the rest since it too is a persona.
+        # All 12 shipped profiles default to agy; OpenRouter is opt-in via --direct / --via openrouter.
+        self.assertEqual(sorted(with_agy), sorted(ge.DEFAULTS["profiles"]))
         self.assertEqual(sorted(with_agy), ["adjudicator", "architect", "builder", "chat", "debugger", "default",
-                                            "researcher", "reviewer"])
+                                            "extractor", "raw", "reader", "researcher", "reviewer", "seer"])
         writers = [p for p in with_agy if ge.DEFAULTS["profiles"][p].get("access") == "write"]
         self.assertEqual(writers, ["builder"])
         for profile in with_agy:

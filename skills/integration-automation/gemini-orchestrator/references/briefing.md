@@ -50,10 +50,10 @@ When the point is a second opinion, the brief must not carry the first.
 If the answer ends with `MISSING:`, the delegate is asking for files.
 
 ```bash
-uv run $G run reader "…" --context docs/ --session /path/to/session.json
+uv run $G run reader "…" --direct --context docs/ --session /path/to/session.json
 # reads MISSING: src/parser.py — to confirm how the header is tokenised
 uv run $G run reader "Here is the parser you asked for. Complete the answer." \
-    --context src/parser.py --session /path/to/session.json
+    --direct --context src/parser.py --session /path/to/session.json
 ```
 
 The session file carries the first request and answer, so the second call is billed for both again. For a large first pack, it is often cheaper to start over with the complete pack. Decide for each requested item whether it may be sent; say so in the brief if one is withheld.
