@@ -14,7 +14,7 @@ Two scripts, zero external dependencies (Python 3.10+ stdlib only). `skill-fresh
 
 ## skill-audit.py
 
-Scans `~/Desktop/claude-code-minoan/skills/` for directories containing `SKILL.md`. For each skill: parses frontmatter (name, description), extracts README metadata (last_updated, reflects), gets git last-modified date, classifies as `has_upstream` or `internal`, and flags issues.
+Scans `~/Desktop/minoan-starter-kit/skills/` for directories containing `SKILL.md`. For each skill: parses frontmatter (name, description), extracts README metadata (last_updated, reflects), gets git last-modified date, classifies as `has_upstream` or `internal`, and flags issues.
 
 **Flags:**
 | Flag | Meaning |

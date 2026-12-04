@@ -8,9 +8,9 @@
   <a href="hooks/README.md"><img src="https://img.shields.io/badge/Hooks-50-orange.svg" alt="Hooks"></a>
 </p>
 
-# Minoan Claude Code Configuration
+# Minoan Starter Kit
 
-A curated `~/.claude/` configuration for professional development workflows — skills, hooks, CLI tools, slash commands, and MCP servers.
+A curated `~/.claude/` configuration for professional development workflows—skills, hooks, CLI tools, slash commands, and MCP servers.
 
 <p align="center">
   <img src="public/images/be_minoan.jpg" alt="Minoan fresco" width="600"/>
@@ -19,7 +19,7 @@ A curated `~/.claude/` configuration for professional development workflows — 
 ## Repository Map
 
 ```
-claude-code-minoan/
+minoan-starter-kit/
 ├── skills/                      # 97 custom skills across 5 categories
 │   ├── core-development/        #   Architecture, task tracking, code search
 │   ├── integration-automation/  #   Local ML, RAG, browser, telephony
@@ -45,8 +45,8 @@ Each folder has its own README with setup instructions, examples, and credits.
 
 ```bash
 # 1. Clone
-git clone https://github.com/tdimino/claude-code-minoan.git
-cd claude-code-minoan
+git clone https://github.com/tdimino/minoan-starter-kit.git
+cd minoan-starter-kit
 
 # 2. Start with the global CLAUDE.md template
 cp CLAUDE.template.md ~/.claude/CLAUDE.md

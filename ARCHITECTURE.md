@@ -1,10 +1,10 @@
 # Architecture
 
-This document describes the layout of `claude-code-minoan` and the reasoning behind its structure. It follows [matklad's ARCHITECTURE.md guidelines](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html): it tells you where to look, not what the code does.
+This document describes the layout of `minoan-starter-kit` and the reasoning behind its structure. It follows [matklad's ARCHITECTURE.md guidelines](https://matklad.github.io/2021/02/06/ARCHITECTURE.md.html): it tells you where to look, not what the code does.
 
 ## Big Picture
 
-`claude-code-minoan` is a curated configuration layer for Claude Code--the Anthropic CLI. Claude Code reads a fixed set of discovery paths at startup: `~/.claude/skills/*/SKILL.md`, `~/.claude/commands/*.md`, and `~/.claude/settings.json`. This repo is structured so that its contents install cleanly into those paths.
+`minoan-starter-kit` is a curated configuration layer for Claude Code--the Anthropic CLI. Claude Code reads a fixed set of discovery paths at startup: `~/.claude/skills/*/SKILL.md`, `~/.claude/commands/*.md`, and `~/.claude/settings.json`. This repo is structured so that its contents install cleanly into those paths.
 
 The repo currently ships 95 skills across 5 categories, 46 lifecycle hooks, 20 slash commands, and 10 CLI tools.
 
@@ -13,7 +13,7 @@ The repo does not extend Claude Code programmatically. It works entirely through
 ## Directory Layout
 
 ```
-claude-code-minoan/
+minoan-starter-kit/
 ├── skills/                    # Skills, organized into category subdirs
 │   ├── core-development/
 │   ├── design-media/
@@ -103,7 +103,7 @@ There are two `CLAUDE.md` files with distinct roles:
 
 - **`CLAUDE.template.md`**: The starting point for a new user's global `~/.claude/CLAUDE.md`. Contains placeholders and commented-out sections. Users copy it, fill in their identity section, and point `@` references at their own `agent_docs/`. This file is never read by Claude Code when working on this repo.
 
-- **`CLAUDE.md`** (repo-local): Read by Claude Code when the working directory is inside `claude-code-minoan/`. Contains instructions for contributors working on the repo itself--skill structure conventions, hook testing procedures, install path rules.
+- **`CLAUDE.md`** (repo-local): Read by Claude Code when the working directory is inside `minoan-starter-kit/`. Contains instructions for contributors working on the repo itself--skill structure conventions, hook testing procedures, install path rules.
 
 `settings.json` (user-local, not in repo) is the third layer. It binds hooks to lifecycle events, registers MCP servers, and lists enabled plugins. Its absence from the repo is intentional: it contains absolute paths and API configuration that cannot be shared.
 

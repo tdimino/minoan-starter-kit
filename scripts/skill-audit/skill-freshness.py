@@ -435,7 +435,7 @@ def main():
     parser.add_argument("--registry", type=Path,
                         default=Path(__file__).parent / "freshness-registry.yaml")
     parser.add_argument("--skills-dir", type=Path,
-                        default=Path.home() / "Desktop/claude-code-minoan/skills")
+                        default=Path.home() / "Desktop/minoan-starter-kit/skills")
     parser.add_argument("--skill", help="Check a single skill")
     parser.add_argument("--category", help="Check one category")
     parser.add_argument("--dry-run", action="store_true", help="Show plan without API calls")

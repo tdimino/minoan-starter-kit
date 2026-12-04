@@ -336,7 +336,7 @@ def to_json(records: list[dict]) -> str:
 def main():
     parser = argparse.ArgumentParser(description="Skill inventory and staleness report")
     parser.add_argument("--skills-dir", type=Path,
-                        default=Path.home() / "Desktop/claude-code-minoan/skills")
+                        default=Path.home() / "Desktop/minoan-starter-kit/skills")
     parser.add_argument("--json", action="store_true", help="Output JSON to stdout")
     parser.add_argument("--category", help="Filter to one category")
     parser.add_argument("--flagged-only", action="store_true", help="Only show flagged skills")

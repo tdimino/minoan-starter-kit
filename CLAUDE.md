@@ -1,4 +1,4 @@
-# Claude-Code-Minoan
+# Minoan Starter Kit
 
 Curated `~/.claude/` configuration for Claude Code: 95 skills, 46 hooks, 20 commands, CLI tools, and a VS Code extension.
 
