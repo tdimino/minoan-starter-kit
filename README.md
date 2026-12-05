@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="#available-skills"><img src="https://img.shields.io/badge/Skills-98-green.svg" alt="Skills"></a>
+  <a href="#available-skills"><img src="https://img.shields.io/badge/Skills-99-green.svg" alt="Skills"></a>
   <a href="commands/README.md"><img src="https://img.shields.io/badge/Commands-21-purple.svg" alt="Commands"></a>
   <a href="hooks/README.md"><img src="https://img.shields.io/badge/Hooks-50-orange.svg" alt="Hooks"></a>
 </p>
@@ -77,7 +77,7 @@ Configure hooks in `~/.claude/settings.json` — see [hooks/README.md](hooks/REA
 
 ## Deep Dives
 
-### [Skills](skills/README.md) — 98 skills across 5 categories
+### [Skills](skills/README.md) — 99 skills across 5 categories
 
 Custom Claude Code capabilities organized by domain. Each skill has a `SKILL.md` entry point, optional scripts, and reference docs.
 
@@ -86,7 +86,7 @@ Custom Claude Code capabilities organized by domain. Each skill has a `SKILL.md`
 | Category | Count | Notable Skills |
 |----------|-------|---------------|
 | Core Development | 15 | `fable`, `skill-optimizer`, `claude-agent-sdk`, `claude-md-manager`, `dag-typesafe`, `glossary`, `autoresearch`, `claude-usage`, `architecture-md-builder`, `stop-slop`, `test-harness-auditor`, `user-model-builder` |
-| Integration & Automation | 32 | `opencli`, `cloudflare`, `rlama`, `llama-cpp`, `slack`, `sms`, `telegram`, `mycelium`, `open-interpreter`, `codex-orchestrator` (parallel-safe personas), `gemini-orchestrator` (Gemini 4 through the Antigravity CLI in a sandbox, or one OpenRouter call with no harness), `obscura`, `stock-monitor` |
+| Integration & Automation | 33 | `opencli`, `cloudflare`, `rlama`, `llama-cpp`, `slack`, `sms`, `telegram`, `mycelium`, `open-interpreter`, `codex-orchestrator` (parallel-safe personas), `gemini-orchestrator` (Gemini 4 through the Antigravity CLI in a sandbox, or one OpenRouter call with no harness), `subq-orchestrator` (SubQ Savant 4M + SubQ Snap `/v1/systemone` + Open Souls `Artifex Maximus` cognitive engine), `obscura`, `stock-monitor` |
 | Design & Media | 35 | `minoan-frontend-design` (70% win rate), `scroll-cinema`, `conductor-motion`, `vellum-editorial`, `gpt-atelier`, `nano-banana-pro`, `gemini-forge`, `sprite-forge` (Retro Diffusion + fal genmedia, pipeline profiles), `image-well`, `image-forge`, `paper-design`, `pretext`, `shadcn`, `meshy`, `particle-swarm-sim`, `tamarru`, `recordly` (agent-driven screen + webcam recording, X export check), `blender-forge` (headless Blender: inscribed vessels and tablets, scan cleanup, transparent turntables) |
 | Research | 10 | `omnisearch`, `geo-seo`, `academic-research`, `ancient-near-east-research`, `exa-search`, `firecrawl`, `keenable`, `scrapling`, `openplanter`, `reverse-trace` |
 | Planning & Productivity | 8 | `minoan-swarm`, `skill-toggle`, `super-ralph-wiggum`, `claude-tracker-suite` (FTS5 transcript search, title/nickname history, fzf picker, checkpoints, workflow phases, tagged phrases, workspace save/restore, cost tracking via optional SQLite), `codex-tracker-suite` (native App Server search, inspection, status, and safe resume commands), `travel-requirements-expert` |
@@ -96,6 +96,8 @@ Toggle skills on/off: `python3 ~/.claude/skills/skill-toggle/scripts/skill_toggl
 **Parallel-safe Codex personas**: `codex-orchestrator` passes each role through per-invocation `developer_instructions` while leaving Codex's global, repository, and nested `AGENTS.md` chain untouched. Independent read-only agents can fan out immediately; agents that write overlapping files should still run serially or in separate worktrees.
 
 **Gemini via Antigravity CLI by default**: `gemini-orchestrator` hands one bounded task to a Gemini 4 model. All 12 profiles default to the Antigravity CLI (`agy`) on the plan's subscription quota: the delegate runs as a confined persona (`read_file` + sandboxed shell, no network), supports `--attach` (workspace PDFs/images) and `--schema` (`--json-schema`), enforces deny rules for every credentials file and every file holding a key or denied email address, and audits what the model was shown afterwards. One profile, `builder`, may write inside a clean git repository (tracked and new files only), and the launcher reports what changed. OpenRouter (`--direct` / `--via openrouter`) is strictly opt-in for single-call packed reads (with a quoted cost ceiling), Carbon, `--zdr`, or `--session`. Both routes enforce egress checks and verify every quoted citation against the files. Needs `uv`, plus `agy` signed in (or `OPENROUTER_API_KEY` for `--direct`).
+
+**SubQ 4M Savant, Snap `/v1/systemone`, and Open Souls (`Artifex Maximus`)**: `subq-orchestrator` delegates ultra-long-context tasks (up to 4,194,304 tokens at `$0.10/M` input, `$0.01/M` cached, `$0.50/M` output, with 99.1% automatic prefix caching) to SubQ Savant across 10 personas, evaluates 1–128 calibrated probabilistic questions (`noul`, `choice`, `score`) over up to 384,000 tokens via SubQ Snap (`$0.04/M` input, `$0` output), and ships a zero-dependency Open Souls runtime (`soul` mode) where Snap drives `mentalQuery`/`decision`/`mentalScore` and Savant drives `internalMonologue`/`externalDialog`—defaulting to **Artifex Maximus** (spanning workspace craft, 2038 Brooklyn's Bazaar, and the SynApp) and extensible via `--blueprint`.
 
 **Codex argv hygiene (2026-09-19)**: `codex exec -i/--image` is variadic, so the launchers now emit it after `resume` and terminate options with `--` before the prompt; captured-output profiles print Codex's own diagnostics when a run yields nothing. Codex CLI 0.155.x did not change PTY or prompt handling.
 

@@ -1,0 +1,6 @@
+{
+  "gate_usd": 0.50,
+  "daily_ceiling_usd": 10.00,
+  "max_file_mb": 8.0,
+  "provider_priority": ["subq", "baseten", "anyrouter"]
+}

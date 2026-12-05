@@ -44,6 +44,7 @@ python3 ~/.claude/skills/skill-toggle/scripts/skill_toggle.py enable <skill-name
 | `codex-cto` | [Codex CLI](https://github.com/openai/codex) as CTO: GPT-5.6-Sol plans, GPT-5.6-Sol reviews, Claude Code executes |
 | `codex-orchestrator` | Orchestrate [OpenAI Codex CLI](https://github.com/openai/codex) subagents (GPT-5.6 Sol/Terra/Luna) for review, debug, architect, security |
 | `gemini-orchestrator` | Delegate to Gemini 4 models over [OpenRouter](https://openrouter.ai) with no harness: eight personas, packed context, cost gate, egress guard, citation check, spend ledger |
+| `subq-orchestrator` | Delegate 4M-context tasks to [SubQ Savant](https://subq.ai), 384K typed probabilistic decisions to SubQ Snap (`/v1/systemone`), or stateful [Open Souls](https://github.com/opensouls/opensouls) cognitive turns (`Artifex Maximus` + extensible `--blueprint` state machines) with 99% automatic prefix caching, egress guards, cost gates, and citation verification |
 | `llama-cpp` | Local LLM inference via [llama.cpp](https://github.com/ggerganov/llama.cpp) with LoRA hot-loading |
 | `beautiful-mermaid` | Mermaid diagrams as ASCII/Unicode art or SVG with 17 themes + custom colors via [beautiful-mermaid](https://github.com/nicepkg/beautiful-mermaid). Cross-skill integration for vellum-editorial, design-md, and project-specific palettes |
 | `parakeet` | Speech-to-text via [NVIDIA Parakeet](https://docs.nvidia.com/nemo/asr/models/parakeet.html) + [Handy](https://github.com/cjpais/Handy) |
