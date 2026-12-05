@@ -149,13 +149,28 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 {
                     "id": "chatcmpl-stub",
                     "model": self.state.served_model,
+                    "choices": [{"index": 0, "delta": {"reasoning": None}, "finish_reason": None}],
+                },
+                {
+                    "id": "chatcmpl-stub",
+                    "model": self.state.served_model,
+                    "choices": [{"index": 0, "delta": {"reasoning": None}, "finish_reason": None}],
+                },
+                {
+                    "id": "chatcmpl-stub",
+                    "model": self.state.served_model,
                     "choices": [
                         {
                             "index": 0,
-                            "delta": {"content": self.state.reply_text},
-                            "finish_reason": self.state.finish_reason,
+                            "delta": {"content": self.state.reply_text, "reasoning": "rt1.0.stubsig=="},
+                            "finish_reason": None,
                         }
                     ],
+                },
+                {
+                    "id": "chatcmpl-stub",
+                    "model": self.state.served_model,
+                    "choices": [{"index": 0, "delta": {"reasoning": None}, "finish_reason": self.state.finish_reason}],
                 },
                 {
                     "id": "chatcmpl-stub",
@@ -583,6 +598,44 @@ class SubqOrchestratorTests(unittest.TestCase):
         self.assertEqual(st["current_process"], "p_two")
         # `useProcessMemory` for `p_one` MUST have been cleared upon transitioning `p_one -> p_two`!
         self.assertNotIn("p_one", st.get("process_memory", {}))
+
+    def test_redacted_null_reasoning_chunks_pack_order_proxy_warning_and_in_memory_citations(self):
+        # 1. SubQ redacted `{"reasoning": null}` chunks + `rt1.0...` signature counted, excluding trailing finish chunk
+        body = sc.build_savant_body("subq-savant-1.4", [{"role": "user", "content": "hi"}], effort="low", max_tokens=256)
+        res = sc.chat(body, "subq_test_dummy_token_for_local_stub_12345", route="subq", timeout=30)
+        self.assertEqual(res.timing["reasoning_chunks"], 3)
+        self.assertIsNotNone(res.timing["first_reasoning_s"])
+        self.assertIsNotNone(res.timing["reasoning_signature_s"])
+
+        # 2. `--pack-order size-desc` places largest non-doc files ahead of small files (keeping CLAUDE.md first)
+        (self.work / "src/a_small.txt").write_text("small\n", encoding="utf-8")
+        (self.work / "src/z_huge.json").write_text("x" * 5000 + "\n", encoding="utf-8")
+        by_path, _ = cp.collect([str(self.work)], order="path")
+        by_size, _ = cp.collect([str(self.work)], order="size-desc")
+        self.assertEqual(by_path[0].path, "CLAUDE.md")
+        self.assertEqual(by_size[0].path, "CLAUDE.md")
+        self.assertEqual(by_size[1].path, "src/z_huge.json")
+
+        # 3. Proxy ceiling warnings fire on subq for >=1.5M input tokens at high/max effort and --timeout > 1800
+        warns_hi = se._proxy_ceiling_warnings("subq", 2_000_000, "high", 2400.0)
+        self.assertEqual(len(warns_hi), 2)
+        self.assertTrue(any("--reasoning low" in w for w in warns_hi))
+        self.assertTrue(any("1,800s" in w for w in warns_hi))
+        self.assertEqual(se._proxy_ceiling_warnings("subq", 2_000_000, "low", 900.0), [])
+        self.assertEqual(se._proxy_ceiling_warnings("baseten", 2_000_000, "high", 2400.0), [])
+
+        # 4. In-memory citation check verifies against packed snapshot even if file mutates on disk mid-run,
+        #    while standalone disk-based verification (`packed_files=None`) still reports `file_changed`.
+        files, _ = cp.collect([str(self.work / "src/app.py")])
+        man = cp.manifest(files)
+        (self.work / "src/app.py").write_text("def inc(x):\n    return x + 999\n", encoding="utf-8")
+        ans = 'Checked [src/app.py:L2] "return x + 1"'
+        mem_summary, mem_probs = ct.summarise(ct.check_answer(ans, man, packed_files=files))
+        disk_summary, disk_probs = ct.summarise(ct.check_answer(ans, man))
+        self.assertEqual(mem_summary, "1/1")
+        self.assertEqual(mem_probs, [])
+        self.assertEqual(disk_summary, "0/1")
+        self.assertTrue(disk_probs[0].startswith("file_changed"))
 
 
 if __name__ == "__main__":

@@ -100,20 +100,29 @@ def _extract_quote_text(qraw: str | None) -> str | None:
     return " ... ".join(segs)
 
 
-def check_answer(answer: str, manifest: dict) -> list[Check]:
+def check_answer(
+    answer: str,
+    manifest: dict,
+    *,
+    packed_files: list[cp.PackedFile] | None = None,
+) -> list[Check]:
     files = {f["path"]: f for f in manifest.get("files", [])}
+    in_memory = {f.path: f.text for f in (packed_files or [])}
     cache: dict[str, list[str] | None] = {}
 
     def lines_of(path: str) -> list[str] | None:
         if path not in cache:
-            entry = files[path]
-            try:
-                data = Path(entry["abs"]).read_bytes()
-            except OSError:
-                cache[path] = None
+            if path in in_memory:
+                cache[path] = cp.split_lines(in_memory[path])
             else:
-                same = hashlib.sha256(data).hexdigest() == entry["sha256"]
-                cache[path] = cp.split_lines(data.decode("utf-8", "replace")) if same else None
+                entry = files[path]
+                try:
+                    data = Path(entry["abs"]).read_bytes()
+                except OSError:
+                    cache[path] = None
+                else:
+                    same = hashlib.sha256(data).hexdigest() == entry["sha256"]
+                    cache[path] = cp.split_lines(data.decode("utf-8", "replace")) if same else None
         return cache[path]
 
     # Exclude fenced code blocks (`builder` / code examples) so literal `[path:L12]` patterns in code are not judged as prose citations.

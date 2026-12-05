@@ -388,9 +388,10 @@ def prepare_savant(args, config: dict) -> dict:
             )
 
     max_mb = args.max_file_mb if args.max_file_mb is not None else float(config.get("max_file_mb", cp.DEFAULT_MAX_FILE_MB))
+    pack_order = getattr(args, "pack_order", "path") or "path"
     allow_pdf = route == "subq"
     try:
-        files, skipped = cp.collect(args.context or [], allow_large=args.allow_large, max_file_mb=max_mb)
+        files, skipped = cp.collect(args.context or [], allow_large=args.allow_large, max_file_mb=max_mb, order=pack_order)
         attachments = [
             cp.attachment(a, allow_pdf=allow_pdf, allow_large=args.allow_large, max_file_mb=max_mb)
             for a in (args.attach or [])
@@ -494,10 +495,30 @@ def prepare_savant(args, config: dict) -> dict:
     }
 
 
+def _proxy_ceiling_warnings(route: str, input_tokens: int, effort: str, timeout: float | None) -> list[str]:
+    """Warn about api.subq.ai's hard ~1,800s (30m) SSE proxy ceiling on multi-million-token packs."""
+    warnings: list[str] = []
+    if route == "subq":
+        if input_tokens >= 1_500_000 and effort in ("high", "max"):
+            warnings.append(
+                f"Warning: ~{input_tokens:,} estimated input tokens at effort={effort} risks hitting api.subq.ai's "
+                f"hard ~1,800s (30m) SSE proxy ceiling (~12–16 tok/s decode caps total reasoning+answer output at ~23K tokens). "
+                f"SubQ's API has no separate reasoning-token cap; prefer --reasoning low (and --pack-order size-desc if small files change)."
+            )
+        if timeout is not None and timeout > 1800:
+            warnings.append(
+                f"Warning: --timeout {timeout:g}s only bounds per-read socket idle gaps; "
+                f"api.subq.ai's reverse proxy still closes SSE streams at ~1,800s (30m)."
+            )
+    return warnings
+
+
 def cmd_estimate(args, config: dict) -> int:
     prep = prepare_savant(args, config)
     for path, why in prep["skipped"]:
         print(f"left out: {path} ({why})")
+    for warn in _proxy_ceiling_warnings(prep["route"], prep["input_tokens"], prep["effort"], args.timeout):
+        print(warn, file=sys.stderr)
     blocked = approval_needed(prep["ceiling"], prep["gate"], prep["rule"], prep["quote"], args.approved_usd)
     print(blocked if blocked else f"{prep['quote']}. Within the gate (${prep['gate']:.2f}); would be sent.")
     return EXIT_OK
@@ -536,6 +557,8 @@ def cmd_run(args, config: dict) -> int:
 
     for path, why in prep["skipped"]:
         print(f"left out: {path} ({why})", file=sys.stderr)
+    for warn in _proxy_ceiling_warnings(route, prep["input_tokens"], prep["effort"], args.timeout):
+        print(warn, file=sys.stderr)
     print(f"Sending: {prep['quote']}", file=sys.stderr)
 
     request_meta = {
@@ -610,7 +633,8 @@ def cmd_run(args, config: dict) -> int:
         cited, problems = "n/a", []
     else:
         temp_man = cp.manifest(prep["files"])
-        cited, problems = ct.summarise(ct.check_answer(content_out, temp_man))
+        # Verify against the exact in-memory packed snapshot Savant read so mid-run workspace edits don't cause false file_changed errors.
+        cited, problems = ct.summarise(ct.check_answer(content_out, temp_man, packed_files=prep["files"]))
 
     # Conservative fallback cost for daily-ceiling safety if a third-party proxy omitted `usage`.
     ledger_cost = (
@@ -814,8 +838,9 @@ def prepare_snap(args, config: dict) -> dict:
         raise Usage(f"SubQ Snap accepts 1 to 128 questions per request (got {len(questions)})")
 
     max_mb = args.max_file_mb if args.max_file_mb is not None else float(config.get("max_file_mb", cp.DEFAULT_MAX_FILE_MB))
+    pack_order = getattr(args, "pack_order", "path") or "path"
     try:
-        files, skipped = cp.collect(args.context or [], allow_large=args.allow_large, max_file_mb=max_mb)
+        files, skipped = cp.collect(args.context or [], allow_large=args.allow_large, max_file_mb=max_mb, order=pack_order)
     except cp.ForbiddenFileError as e:
         raise Egress([cp.Finding(e.shown_path, 0, "credentials file")]) from e
     except (FileNotFoundError, PermissionError, ValueError) as e:
@@ -1090,8 +1115,9 @@ def prepare_soul(args, config: dict) -> dict:
         saved_state["scene_override"] = args.scene
 
     max_mb = args.max_file_mb if args.max_file_mb is not None else float(config.get("max_file_mb", cp.DEFAULT_MAX_FILE_MB))
+    pack_order = getattr(args, "pack_order", "path") or "path"
     try:
-        files, skipped = cp.collect(args.context or [], allow_large=args.allow_large, max_file_mb=max_mb)
+        files, skipped = cp.collect(args.context or [], allow_large=args.allow_large, max_file_mb=max_mb, order=pack_order)
     except cp.ForbiddenFileError as e:
         raise Egress([cp.Finding(e.shown_path, 0, "credentials file")]) from e
     except (FileNotFoundError, PermissionError, ValueError) as e:
@@ -1234,7 +1260,7 @@ def cmd_soul(args, config: dict) -> int:
         return EXIT_EMPTY
 
     temp_man = cp.manifest(prep["files"])
-    cited, problems = ct.summarise(ct.check_answer(reply, temp_man)) if prep["files"] else ("n/a", [])
+    cited, problems = ct.summarise(ct.check_answer(reply, temp_man, packed_files=prep["files"])) if prep["files"] else ("n/a", [])
 
     snap_calls = [c for c in turn.telemetry if c.kind == "snap"]
     savant_calls = [c for c in turn.telemetry if c.kind == "savant"]
@@ -1492,8 +1518,18 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--model", help="savant (1.4), savant-latest, or route model ID")
         p.add_argument("--reasoning", help="minimal, low, medium, high (default), xhigh, or max")
         p.add_argument("--answer-tokens", type=int, help="visible answer token target (>= 1)")
-        p.add_argument("--reasoning-tokens", type=int, help="override reasoning token allowance (>= 0)")
+        p.add_argument(
+            "--reasoning-tokens",
+            type=int,
+            help="add to total max_tokens budget (>= 0; SubQ API has no separate reasoning cap—use --reasoning low on >1.5M-token packs)",
+        )
         p.add_argument("--context", nargs="+", action="extend", help="files, directories, or globs to pack (up to 4M tokens)")
+        p.add_argument(
+            "--pack-order",
+            choices=["path", "size-desc"],
+            default="path",
+            help="file order inside <context_pack>: path (default) or size-desc (largest static files first for prefix caching)",
+        )
         p.add_argument("--attach", nargs="+", action="extend", help="images or PDFs to attach (PDFs require --via subq)")
         p.add_argument("--schema", help="JSON schema file for strict structured output")
         p.add_argument("--session", help="JSON session file for multi-turn / MISSING: follow-ups")
@@ -1505,7 +1541,7 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--via", choices=list(sc.PROVIDERS), help="force route: subq, baseten, or anyrouter")
         p.add_argument("--out", help="output path (default .subdaimon-output/savant-<profile>-<stamp>.md|.json)")
         p.add_argument("--quiet", action="store_true", help="suppress answer on stdout; print trailer to stderr")
-        p.add_argument("--timeout", type=float, help="HTTP stream timeout in seconds (default 900)")
+        p.add_argument("--timeout", type=float, help="per-read socket idle timeout in seconds (default 900; api.subq.ai closes streams at ~1800s)")
 
     sp = sub.add_parser("snap", help="run SubQ Snap (/v1/systemone) structured decisions over up to 384K tokens")
     sp.add_argument("question", nargs="?", help="single question instruction (omit when using --questions-file)")
@@ -1517,6 +1553,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--questions-file", help="JSON file defining 1 to 128 named questions")
     sp.add_argument("--state", help="inline text state to evaluate (combined with --context if both given)")
     sp.add_argument("--context", nargs="+", action="extend", help="files, folders, or globs to evaluate (up to 384K tokens)")
+    sp.add_argument("--pack-order", choices=["path", "size-desc"], default="path", help="file order inside <context_pack>")
     sp.add_argument("--model", help="snap (subq-snap-latest), snap-1.2, snap-1.1, or snap-preview")
     sp.add_argument("--estimate", action="store_true", help="quote tokens and cost without sending")
     sp.add_argument("--approved-usd", type=float, help="approved ceiling in USD when above gate")
@@ -1542,6 +1579,7 @@ def build_parser() -> argparse.ArgumentParser:
     sl.add_argument("--no-subprocesses", action="store_true", help="skip background Open Souls subprocesses after main process")
     sl.add_argument("--trace", action="store_true", help="print internalMonologue, Snap mentalQuery/decision, and daimonic whispers to stderr")
     sl.add_argument("--context", nargs="+", action="extend", help="files, folders, or globs placed in WorkingMemory's `pack` region")
+    sl.add_argument("--pack-order", choices=["path", "size-desc"], default="path", help="file order inside <context_pack>")
     sl.add_argument("--model", help="Savant model alias/ID for generative steps (default: savant)")
     sl.add_argument("--snap-model", help="Snap model alias/ID for mentalQuery/decision/score steps (default: snap)")
     sl.add_argument("--estimate", action="store_true", help="quote tokens and multi-step ceiling without sending")

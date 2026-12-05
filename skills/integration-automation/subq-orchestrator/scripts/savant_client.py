@@ -576,6 +576,7 @@ def chat(
         exception="",
         first_reasoning_s=None,
         last_reasoning_s=None,
+        reasoning_signature_s=None,
         reasoning_chunks=0,
         longest_gap_s=0.0,
         unrecorded_reasoning_notice=False,
@@ -628,11 +629,21 @@ def chat(
                         result.usage = chunk["usage"]
                     for choice in chunk.get("choices") or []:
                         delta = choice.get("delta") or {}
-                        if delta.get("reasoning") or delta.get("reasoning_content") or delta.get("reasoning_details"):
+                        # SubQ Savant redacts chain-of-thought by streaming `{"reasoning": null}` chunks
+                        # (~2.5 reasoning tokens/chunk) and one `rt1.0...` signature string on first answer token.
+                        has_reasoning_tick = (
+                            bool(delta.get("reasoning"))
+                            or ("reasoning" in delta and delta["reasoning"] is None and not choice.get("finish_reason"))
+                            or bool(delta.get("reasoning_content"))
+                            or bool(delta.get("reasoning_details"))
+                        )
+                        if has_reasoning_tick:
                             if t["first_reasoning_s"] is None:
                                 t["first_reasoning_s"] = elapsed
                             t["last_reasoning_s"] = elapsed
                             t["reasoning_chunks"] += 1
+                            if isinstance(delta.get("reasoning"), str) and delta["reasoning"]:
+                                t["reasoning_signature_s"] = elapsed
                         text = delta.get("content")
                         if text:
                             if t["first_text_s"] is None:

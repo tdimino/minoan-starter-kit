@@ -111,10 +111,11 @@ Evaluates 1 to 128 structured questions against up to 384,000 tokens in a single
 | Option | Applies To | Description |
 |---|---|---|
 | `--context PATH ...` | `run`, `estimate`, `snap`, `soul` | Files, directories, or globs (`.gitignore` honored; symlinks confined to root) |
+| `--pack-order ORDER` | `run`, `estimate`, `snap`, `soul` | `path` (default) or `size-desc` (largest static corpora first to preserve prefix cache) |
 | `--attach FILE ...` | `run`, `estimate` | Images (`.png`, `.jpg`, `.webp`, `.gif`) or PDFs (PDFs require `--via subq`) |
-| `--reasoning EFFORT` | `run`, `estimate` | `minimal`, `low`, `medium`, `high` (default), `xhigh`, `max` (`none` rejected) |
+| `--reasoning EFFORT` | `run`, `estimate` | `minimal`, `low` (recommended on >1.5M-token packs), `medium`, `high` (default), `xhigh`, `max` (`none` rejected) |
 | `--answer-tokens N` | `run`, `estimate` | Visible answer token target (`>= 1`) |
-| `--reasoning-tokens N` | `run`, `estimate` | Override reasoning token allowance (`>= 0`) |
+| `--reasoning-tokens N` | `run`, `estimate` | Adds to total `max_tokens` (`>= 0`; SubQ has no separate reasoning cap—use `--reasoning low` to shorten thinking) |
 | `--schema FILE` | `run`, `estimate` | Strict `json_schema` output; verified with `json.loads` |
 | `--session FILE` | `run`, `estimate` | Multi-turn Savant message history (`0o600`, scanned for egress) |
 | `--approved-usd N` | `run`, `estimate`, `snap`, `soul` | Explicit spend ceiling approval above gate |

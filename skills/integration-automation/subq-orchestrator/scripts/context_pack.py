@@ -165,6 +165,17 @@ def _cache_sort_key(f: PackedFile) -> tuple[int, str]:
     return (2, f.path)
 
 
+def _size_desc_sort_key(f: PackedFile) -> tuple[int, int, str]:
+    """Place docs first, then largest static corpora ahead of small frequently-edited files for prefix caching."""
+    base = Path(f.path).name.lower()
+    depth = f.path.count("/")
+    if depth == 0 and base in DOC_PRIORITY_NAMES:
+        return (0, -f.bytes, f.path)
+    if base in DOC_PRIORITY_NAMES:
+        return (1, -f.bytes, f.path)
+    return (2, -f.bytes, f.path)
+
+
 def _glob_root(pattern: str) -> Path:
     parts = Path(pattern).parts
     prefix: list[str] = []
@@ -181,8 +192,11 @@ def collect(
     *,
     allow_large: bool = False,
     max_file_mb: float = DEFAULT_MAX_FILE_MB,
+    order: str = "path",
 ) -> tuple[list[PackedFile], list[tuple[str, str]]]:
     """Paths, directories and globs -> (files to pack, [(path, why left out)])."""
+    if order not in ("path", "size-desc"):
+        raise ValueError(f"unsupported pack order '{order}'; expected 'path' or 'size-desc'")
     if not math.isfinite(max_file_mb) or max_file_mb <= 0:
         raise ValueError("--max-file-mb must be a positive finite number")
     max_bytes = int(max_file_mb * 1024 * 1024)
@@ -280,7 +294,7 @@ def collect(
         lines_list = split_lines(text)
         files.append(PackedFile(shown, real, text, hashlib.sha256(data).hexdigest(), size, len(lines_list)))
 
-    files.sort(key=_cache_sort_key)
+    files.sort(key=_size_desc_sort_key if order == "size-desc" else _cache_sort_key)
     return files, skipped
 
 

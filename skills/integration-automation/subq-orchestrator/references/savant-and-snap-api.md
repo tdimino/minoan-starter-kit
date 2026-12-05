@@ -20,7 +20,9 @@ All behaviors below were verified live against `https://api.subq.ai/v1` on 2026-
 | Probe | Result | Exact API Observation |
 |---|---|---|
 | SSE streaming + usage | Verified | Passing `"stream": true, "stream_options": {"include_usage": true}` emits a penultimate chunk with `choices: []` and full `usage`: `prompt_tokens`, `completion_tokens`, `prompt_tokens_details.cached_tokens`, and `completion_tokens_details.reasoning_tokens`. Response header carries `x-request-id`. |
-| Reasoning effort | Verified | Mandatory (`"none"` -> HTTP 400). Canonical values: `"low"`, `"high"` (default), `"max"`. Reasoning tokens count inside `completion_tokens`. |
+| Reasoning effort | Verified | Mandatory (`"none"` -> HTTP 400). Canonical values: `"low"`, `"high"` (default), `"max"`. Reasoning tokens count inside `completion_tokens`. Server **ignores** `max_reasoning_tokens` and `reasoning.max_tokens`—no wire-level reasoning-token cap exists. |
+| Redacted SSE reasoning | Verified | During thinking, `api.subq.ai` streams `209`-byte `{"delta": {"reasoning": null}}` chunks (~2.5 reasoning tokens/chunk), followed by one encrypted `"reasoning": "rt1.0..."` transition token on the first visible `content` chunk. |
+| Reverse-proxy stream ceiling | **~1,800s (30m)** | `req_proxy_*` sends `: keepalive` every 15s and cleanly terminates HTTP/1.1 chunked streams (`0\r\n\r\n`, no `[DONE]`, no `usage`) at ~1,800s regardless of client `--timeout`. On ~2M–4M-token packs (~12–16 tok/s decode), use `--reasoning low` so `reasoning + answer` completes well under ~23K tokens / 30 min. |
 | Token cap field | Verified | Send `max_tokens` (never `max_completion_tokens`). Omit `temperature` (fixed at `1`). |
 | Strict `json_schema` | Verified | `response_format: {"type": "json_schema", "json_schema": {"name": "answer", "strict": true, "schema": {...}}}` returned exact valid JSON (`{"parity": "odd", "sum": 42}`). |
 | Image attachment | Verified | Standard `{"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}` works natively; `prompt_tokens_details.multimodal_tokens.image` reports image token count. |
