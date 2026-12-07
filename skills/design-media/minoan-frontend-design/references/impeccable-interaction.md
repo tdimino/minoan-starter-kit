@@ -166,6 +166,23 @@ Swipe-to-delete and similar gestures are invisible. Hint at their existence:
 
 Don't rely on gestures as the only way to perform actions.
 
+## Browser Surfaces Are Part of the Design
+
+Theme the browser-owned details that generated interfaces routinely leave untouched:
+
+- text selection and caret color;
+- `:focus-visible` rings;
+- link underline thickness and offset;
+- scrollbars when custom treatment improves coherence without harming usability;
+- tabular numerals for data;
+- form autofill and placeholder states.
+
+These details are inexpensive evidence that the design system extends beyond component rectangles.
+
+## Icon and Image Discipline
+
+Use an established icon library or authored SVG with consistent stroke, weight, and optical size. Do not substitute Unicode glyphs or emoji for an icon system. Static images are not action targets; avoid reflexive scale or rotation on hover. Put feedback on the actionable container or use a transition tied to a real state change.
+
 ---
 
-**Avoid**: Removing focus indicators without alternatives. Using placeholder text as labels. Touch targets <44x44px. Generic error messages. Custom controls without ARIA/keyboard support.
+**Avoid**: Removing focus indicators without alternatives. Using placeholder text as labels. Touch targets <44x44px. Generic error messages. Custom controls without ARIA/keyboard support. Glyph icons. Unstyled browser surfaces. Hover effects on non-interactive images.

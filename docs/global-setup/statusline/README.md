@@ -53,7 +53,10 @@ Each hook script reads the ccstatusline JSON from stdin. Key fields:
 | JSON Path | Used By |
 |-----------|---------|
 | `context_window.used_percentage` | context-bar.sh (gradient + %) |
-| `context_window.context_window_size` | context-bar.sh (token count) |
+| `context_window.total_input_tokens` | context-bar.sh (token count) |
+| `context_window.context_window_size` | context-bar.sh (token count, fallback when `total_input_tokens` is absent) |
+
+Since Claude Code 2.1.336, `used_percentage` measures the auto-compact window (about 400K on 1M models by default), while `context_window_size` still reports the full window. Multiplying the two overstates usage by 2.5×, so the token count comes from `total_input_tokens`. `/autocompact 1m` puts the percentage back on the full window.
 | `model.display_name` | crab-model.sh |
 | `session_id` | ensouled-status.sh |
 | `transcript_path` | session-name.sh (slug extraction) |

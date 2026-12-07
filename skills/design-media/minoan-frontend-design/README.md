@@ -3,8 +3,8 @@
 Production-grade frontend interfaces that avoid generic AI aesthetics. Bold typography, committed color palettes, unexpected layouts, meticulous detail.
 
 **Creative core**: syncretic-v3 (907-word eval variant)
-**Production SKILL.md**: 1,623 words (expanded since the winning eval; not yet re-evaluated)
-**Reference sync**: Impeccable v3.1.0 (2026-05-14)
+**Production SKILL.md**: 1,640 words (expanded since the winning eval; not yet re-evaluated)
+**Reference sync**: Impeccable v4.1.2 (2026-08-26)
 **Eval record for syncretic-v3**: 70.0% vs wetch baseline (14-6, p=0.058) across 20 blind A/B comparisons
 
 ## Lineage
@@ -15,7 +15,7 @@ This skill descends from Anthropic's built-in `frontend-design` skill for Claude
 
 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) (2926 words) contributed ideas that were adapted into our reference files: design variance dials, a creative technique arsenal, and an anti-pattern catalog. The taste-skill itself scored 30.8% vs wetch in our eval (too long, too prescriptive), but its best ideas proved valuable when extracted into progressive disclosure files.
 
-[Impeccable](https://github.com/pbakaus/impeccable) contributed the QA, domain-craft, anti-pattern, and implementation-reference layers. Its guidance is selectively adapted rather than vendored wholesale.
+[Impeccable](https://github.com/pbakaus/impeccable) contributed the QA, domain-craft, surface-intent, inheritance, anti-pattern, and visual-fidelity layers. The reference layer is selectively adapted through v4.1.2; its CLI, hooks, detector runtime, live mode, native playbooks, concept-roll system, and self-update machinery are deliberately not vendored.
 
 ## Evolution
 
@@ -52,7 +52,7 @@ Creative skill performance correlates inversely with instruction length past ~90
 
 More constraints produce more mechanical output. The SKILL.md body should contain creative philosophy and aesthetic principles. Specific techniques belong in reference files.
 
-The production file has since grown to 1,623 words. Its 70% result belongs to the 907-word syncretic-v3 variant, not automatically to the expanded file.
+The production file has since grown to 1,640 words. Its 70% result belongs to the 907-word syncretic-v3 variant, not automatically to the expanded file.
 
 ## Architecture
 
@@ -61,7 +61,11 @@ minoan-frontend-design/
 ├── SKILL.md                          syncretic-v3 creative core
 ├── README.md                         This file
 ├── LICENSE.txt                       Apache 2.0
-├── references/                       39 reference docs across 7 categories
+├── references/                       42 reference docs
+│   ├── INDEX.md                          Progressive-disclosure router
+│   ├── Foundations
+│   │   ├── surface-intent-and-inheritance.md Surface modes, change scope, visual authority
+│   │   └── visual-fidelity.md             Medium selection and comp translation
 │   ├── Techniques
 │   │   ├── creative-arsenal.md           30+ named CSS techniques with code
 │   │   ├── design-dials.md               3 calibration scales (variance, motion, density)
@@ -82,7 +86,7 @@ minoan-frontend-design/
 │   │   ├── astryx-hero.md                Depth-parallax editorial hero pattern
 │   │   └── personas.md                   5 evaluation archetypes + project-specific
 │   ├── Quality & Anti-patterns
-│   │   ├── anti-patterns.md              Condensed checklist from Impeccable v1.6.0
+│   │   ├── anti-patterns.md              Adapted checklist through Impeccable v4.1.2
 │   │   ├── heuristics-scoring.md         Nielsen's 10, P0-P3 severity
 │   │   └── cognitive-load.md             8-item cognitive load checklist
 │   ├── Impeccable Domain Refs
@@ -123,7 +127,8 @@ The skill uses a three-level loading system:
 | Level | When Loaded | Content |
 |-------|-------------|---------|
 | **Metadata** | Always | Name + description (~100 tokens) |
-| **SKILL.md** | When triggered | Creative philosophy plus routing and QA (~1,623 words; pending re-evaluation) |
+| **SKILL.md** | When triggered | Creative philosophy plus current routing/QA (~1,640 words; pending re-evaluation) |
+| **Reference index** | When a specialized decision arises | Routes to the smallest relevant reference set |
 | **References** | On demand | Specific techniques, engineering specs (unlimited) |
 
 SKILL.md contains the philosophy—what to do and why. Reference files contain the specifics—how to do it, with code examples and concrete values. Claude loads reference files only when relevant to the current task.
@@ -184,7 +189,6 @@ uv run --with anthropic,playwright,scipy,httpx eval/run_eval.py \
 - **[Anthropic](https://github.com/anthropics/claude-code)** — original `frontend-design` skill
 - **[Justin Wetch](https://www.linkedin.com/in/justinwetch/)** — rewrite, eval methodology, and baseline skill
 - **[Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill)** — design dials and creative arsenal concepts
-- **[Impeccable](https://github.com/pbakaus/impeccable)** — domain craft, QA, and anti-pattern guidance
 - **[Vercel](https://vercel.com/design/guidelines)** — Web Interface Guidelines and Geist design system
 
 ## License

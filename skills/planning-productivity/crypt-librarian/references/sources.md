@@ -176,6 +176,42 @@ firecrawl scrape <url>
 
 ---
 
+## Institutional Program Search
+
+Use the repository CLI for Criterion, Film at Lincoln Center, and Philadelphia's
+Lightbox Film Center. It normalizes results from Keenable, Exa, and Firecrawl,
+filters to official program paths, and keeps provider provenance.
+
+```bash
+cd ~/Desktop/Programming/crypt-librarian
+
+# Current landing-page snapshot (Firecrawl)
+python3 scripts/cinema_search.py latest
+
+# Ranked search across current and older indexed pages
+python3 scripts/cinema_search.py history "gothic vampire restoration" --json
+
+# Point-in-time indexed search (Keenable)
+python3 scripts/cinema_search.py history "Robert Altman retrospective" \
+  --source criterion --backend keenable --as-of 2024-12-31
+```
+
+Search surfaces:
+
+- Criterion: Channel calendars, Top 10 lists, Closet Picks, film, Current, and collection pages
+- Film at Lincoln Center: film, series, Daily, press, festival, NYFF edition, and program-guide pages
+- Lightbox: current `/events/` plus older indexed `/programs/` and `/spotlight/`
+
+The CLI returns official pages, not normalized movies. Open promising results,
+extract title/year/director, and apply the active taste and safety filters before
+recommending. Historical search is ranked and bounded; it is not a complete
+catalog export. Older Keenable-only Lightbox results may be cached or stale.
+
+Full setup and coverage notes:
+`~/Desktop/Programming/crypt-librarian/agent_docs/cinema-program-search.md`.
+
+---
+
 ## Criterion Collection
 
 ### Curated Collections

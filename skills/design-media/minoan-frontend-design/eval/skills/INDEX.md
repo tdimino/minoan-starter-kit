@@ -30,14 +30,14 @@ syncretic.md (64.3%)
     ↓ targeted fixes: completeness mandate, warm palettes, anti-placeholders
 syncretic-v2.md (69.2%)
     ↓ conceptual framing, statement typography, dashboard density, custom SVG, taste-skill integration
-syncretic-v3.md (70.0%) ← CURRENT BEST / DEPLOYED TO PRODUCTION SKILL
+syncretic-v3.md (70.0%) ← CURRENT BEST / PRODUCTION CREATIVE CORE
     ↓ brand identity, photo handling, asymmetric grids, ghost text fix, anti-pattern compression, resist procedure
 syncretic-v4.md (44.4% — REGRESSION, over-constrained)
 ```
 
 ## Production Mapping
 
-The production skill `minoan-frontend-design/SKILL.md` uses **syncretic-v3** as its creative core (minor inline edits for Claude 4.6 alignment). The inline engineering section was removed in favor of a `## References` pointer block (~30 words) linking to 5 progressive disclosure files: vercel-web-interface-guidelines, design-system-checklist, creative-arsenal, design-dials, and editorial-patterns. Total SKILL.md: ~956 words — within the proven sweet spot, under the 1042-word regression threshold.
+The production skill retains **syncretic-v3** as its creative lineage, but later context, QA, and reference-routing additions brought `SKILL.md` to 1,640 words. The 70% result validates the 907-word eval variant, not the current expanded body. The reference layer is now adapted through Impeccable v4.1.2. Judge future candidates by fresh blind comparison rather than word count alone; keep detailed reference material progressively disclosed so the creative core remains legible.
 
 ## Usage
 

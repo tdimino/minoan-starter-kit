@@ -70,6 +70,7 @@ __pycache__/
 .venv/
 
 # Skill-specific ignores
+skills/core-development/tamarru/
 skills/design-media/gemini-claude-resonance/canvas/
 skills/design-media/gemini-claude-resonance/test-results/
 # painterly-canvas genesis: unlicensed third-party source, fetched locally per PROVENANCE.md, never redistributed

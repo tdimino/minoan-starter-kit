@@ -89,7 +89,9 @@ To rollback: redeploy a previous build directory, or use the dashboard to promot
 
 ### Custom Domains
 
-Custom domain management is **dashboard-only** — wrangler cannot add/remove custom domains for Pages projects. Use the Cloudflare dashboard:
+Wrangler does not expose Pages custom-domain or Redirect Rules commands. Use the Cloudflare dashboard for Pages domains, or the Cloudflare REST API for repeatable DNS and redirect configuration. Read `references/domain-routing.md` before changing a live domain; it covers permissions, redirect-only DNS, safe Rulesets API updates, and verification.
+
+To add a Pages custom domain in the dashboard:
 1. Workers & Pages → project → Custom Domains → Add
 2. CF auto-creates DNS records and provisions TLS
 

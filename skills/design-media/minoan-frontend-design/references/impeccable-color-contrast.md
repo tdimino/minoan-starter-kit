@@ -17,13 +17,13 @@
 
 ## Building Functional Palettes
 
-### The Tinted Neutral Trap
+### Neutral Strategy
 
-**Pure gray is dead.** Add a subtle hint of your brand hue to all neutrals:
+Tint neutrals when the brand hue genuinely creates cohesion:
 
 ```css
-/* Dead grays */
---gray-100: oklch(95% 0 0);     /* No personality */
+/* Neutral grays */
+--gray-100: oklch(95% 0 0);
 --gray-900: oklch(15% 0 0);
 
 /* Tinted grays — use YOUR brand hue */
@@ -31,7 +31,7 @@
 --gray-900: oklch(15% 0.01 var(--brand-hue));
 ```
 
-The chroma is tiny (0.01) but perceptible. It creates subconscious cohesion between your brand color and your UI. The hue you tint toward should come from THIS project's brand — avoid the trap of always tinting toward warm orange or always tinting toward cool blue.
+The chroma is tiny (0.01) but perceptible. It can create cohesion between brand color and UI. Neutral gray remains valid when it serves the visual world. Avoid replacing one reflex with another by always tinting toward warm orange or cool blue.
 
 ### Palette Structure
 
@@ -46,15 +46,15 @@ A complete system needs:
 
 **Skip secondary/tertiary unless you need them.** Most apps work fine with one accent color. Adding more creates decision fatigue and visual noise.
 
-### The 60-30-10 Rule (Applied Correctly)
+### Color Dosage
 
-This rule is about **visual weight**, not pixel count:
+Treat 60-30-10 as a rough visual-weight heuristic, not a required ratio:
 
 - **60%**: Neutral backgrounds, white space, base surfaces
 - **30%**: Secondary colors—text, borders, inactive states
 - **10%**: Accent—CTAs, highlights, focus states
 
-The common mistake: using the accent color everywhere because it's "the brand color." Accent colors work *because* they're rare. Overuse kills their power.
+The durable rule is simpler: let the strongest color own a deliberate region or semantic role, keep the primary action easy to find, and do not spend action color on decoration. Some worlds need a dominant field of strong color; others need a rare accent.
 
 ## Contrast & Accessibility
 
@@ -80,9 +80,16 @@ These commonly fail contrast or cause readability issues:
 - Yellow text on white (almost always fails)
 - Thin light text on images (unpredictable contrast)
 
-### Never Use Pure Gray or Pure Black
+### Pure Gray and Pure Black
 
-Pure gray (`oklch(50% 0 0)`) and pure black (`#000`) don't exist in nature—real shadows and surfaces always have a color cast. Even a chroma of 0.005-0.01 is enough to feel natural without being obviously tinted. (See tinted neutrals example above.)
+Pure gray and true black are deliberate tools, not automatic errors. Large black fields often flatten depth; a chromatic off-black at 12–18% lightness usually produces richer dark surfaces. Neutral gray or true black may still be correct for print-derived, monochrome, OLED, or established design systems.
+
+### Generated-Palette Reflexes
+
+- Reject warm cream or beige when it is merely the automatic "tasteful" background. Keep it when the brand, material world, or brief specifically earns it.
+- Reject saturated radial halos, soft accent spotlights, and zero-offset colored shadow glows used as empty-background decoration.
+- Keep gray text off colored surfaces. Derive secondary text from the foreground or surface hue.
+- Choose hue from product meaning and visual direction, not category shorthand such as blue finance, green sustainability, or red food.
 
 ### Testing
 
@@ -103,7 +110,7 @@ You can't just swap colors. Dark mode requires different design decisions:
 | Shadows for depth | Lighter surfaces for depth (no shadows) |
 | Dark text on light | Light text on dark (reduce font weight) |
 | Vibrant accents | Desaturate accents slightly |
-| White backgrounds | Never pure black—use dark gray (oklch 12-18%) |
+| White backgrounds | Prefer a rich off-black (oklch 12-18%); retain true black when the established system deliberately requires it |
 
 ```css
 /* Dark mode depth via surface color, not shadow */
@@ -129,4 +136,4 @@ Heavy use of transparency (rgba, hsla) usually means an incomplete palette. Alph
 
 ---
 
-**Avoid**: Relying on color alone to convey information. Creating palettes without clear roles for each color. Using pure black (#000) for large areas. Skipping color blindness testing (8% of men affected).
+**Avoid**: Relying on color alone to convey information. Creating palettes without stable roles. Spending primary-action color on decoration. Warm cream, blue-black, or tinted neutrals chosen by reflex. Decorative radial glows. Skipping color-vision testing.

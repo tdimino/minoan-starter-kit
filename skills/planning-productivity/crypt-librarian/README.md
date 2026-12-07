@@ -1,134 +1,122 @@
-# Crypt Librarian
+# Crypt Librarian Skill
 
-Curate film recommendations with a gothic/occult sensibility---literary texture, historical grandeur, pre-2016 craftsmanship. Search via Exa and Firecrawl; validate against content filters; build watchlists with provenance tracking; run autonomous weekly discovery. Includes a flexible mode for requests outside the default taste profile.
+The Crypt Librarian is a film-research and curation skill backed by the
+`crypt-librarian` repository. It combines a calibrated personal archive with
+web research, institutional programming, content validation, and provenance.
 
-**Last updated:** 2026-04-21
+## What It Does
 
----
+- Searches `films.json` first so prior ratings and commentary guide discovery.
+- Finds films by mood, theme, director, era, literary texture, or connection.
+- Searches current and older indexed Criterion, Film at Lincoln Center, and
+  Philadelphia Lightbox programming.
+- Uses Keenable, Exa, Firecrawl, and Perplexity for complementary research.
+- Separates unfiltered discovery from taste/content validation.
+- Produces recommendations with official source provenance, warnings,
+  availability, trailers, and posters when requested.
 
-## Why This Skill Exists
+## Invocation
 
-Finding films that match a specific curatorial sensibility---occult ritual, literary DNA, sensuality without exploitation, grand scale with personal stakes---requires cross-referencing multiple sources (Letterboxd, Criterion, MUBI, critical essays) against a calibrated taste profile. This skill systematizes that curation with research tools, content filters, and an archive of rated films.
-
----
-
-## Structure
-
-```
-crypt-librarian/
-  SKILL.md                          # Full workflow with research methodology
-  README.md                         # This file
-  references/
-    calibrated-taste-profile.md     # Taste calibration from rated films
-    directors-and-themes.md         # Director lists by sensibility
-    sources.md                      # Curated URLs for scraping
-  scripts/
-    exa_film_search.py              # Exa API: search, contents, similar, research
-    flexible_discovery.py           # Discovery outside default filters
-    log_discovery.sh                # Log discovery session
-    validate_year.sh                # Verify pre-2016 release
-  workflows/
-    archive-manager.md              # films.json schema and operations
-    content-validator.md            # Exclusion checklist
-    film-researcher.md              # Discovery search patterns
-    taste-analyzer.md               # Pattern extraction workflow
+```text
+/crypt-librarian find an atmospheric pre-1990 occult mystery
+/crypt-librarian show the latest Criterion and Lightbox picks
+/crypt-librarian find restorations programmed by Film at Lincoln Center
+/crypt-librarian search historical repertory programs for revisionist noir
+/crypt-librarian ignore the usual filters and find recent Korean thrillers
+/crypt-librarian use the essay-documentary theme for films like Adam Curtis and Sherman's March
 ```
 
----
+The default persona favors pre-2016 literary, gothic, occult, noir, and
+historical cinema. Explicit requests outside that profile use flexible discovery;
+the user's current request takes precedence.
 
-## Workflow
+## Repository Runtime
 
-1. **Check the archive** --- Search `films.json` for existing matches before external search
-2. **Search** --- Exa research for critical discourse, Exa search for web discovery
-3. **Filter** --- Pre-2016, content warnings, taste calibration
-4. **Validate** --- DoesTheDogDie.com, IMDb Parents Guide
-5. **Present** --- Title, year, director, sensibility match, trailer link
+The skill manifest lives at:
 
----
+```text
+~/.claude/skills/crypt-librarian/SKILL.md
+```
 
-## Scripts
+Codex accesses the same installation through the local
+`~/.codex/skills/crypt-librarian` link. Runtime scripts, taste state, database,
+and the VELVET CATALOGUE app live at:
 
-| Script | Purpose |
-|--------|---------|
-| `exa_film_search.py` | 4 Exa endpoints: search, contents, similar, research |
-| `flexible_discovery.py` | Discovery outside default filters (post-2016, different genres) |
-| `validate_year.sh` | Verify pre-2016 release date |
-| `log_discovery.sh` | Log a discovery session |
+```text
+~/Desktop/Programming/crypt-librarian
+```
 
-### Flexible Discovery
+The personal skill and repository are complementary: the skill encodes the
+workflow; the repository supplies deterministic tools and persistent state.
 
-For requests outside the default taste profile:
+## Institutional Program Search
 
 ```bash
-python3 flexible_discovery.py "Korean revenge thrillers" --region asian --mood thriller
-python3 flexible_discovery.py "cozy mysteries" --era 90s --region british
-python3 flexible_discovery.py "films like Drive" --mood noir --limit 20
+cd ~/Desktop/Programming/crypt-librarian
+
+# Current configured landing pages
+python3 scripts/cinema_search.py latest
+
+# Ranked current + historical indexed search
+python3 scripts/cinema_search.py search "gothic vampire restoration"
+python3 scripts/cinema_search.py history "1970s political paranoia" --json
+
+# Reusable theme presets, including open documentary searches
+python3 scripts/cinema_search.py themes
+python3 scripts/cinema_search.py search "roads and national identity" \
+  --theme essay-documentary --source filmlinc,lightbox
+
+# Provider and coverage diagnostics
+python3 scripts/cinema_search.py coverage
 ```
 
----
+`latest` uses Firecrawl. `search` and `history` (aliases) fan out across
+available Keenable, Exa, and Firecrawl providers. Results are official program
+pages—not necessarily individual movies—and may include events, series, lineups,
+collections, Top 10 lists, festival pages, and program guides. The skill opens
+promising pages, extracts candidate films, then applies the request's filters.
 
-## Touchstone Films
+Historical search can find older indexed pages missing from live navigation,
+but it is a ranked top-k search, not an exhaustive institutional export. It
+cannot recover deleted, never-indexed, blocked, or physical-only archive records.
 
-Films that define the taste profile:
+See the repository's `agent_docs/cinema-program-search.md` for exact source
+surfaces, backend setup, output fields, and coverage boundaries.
 
-- **Pasolini's Medieval Trilogy** --- Earthy, literary, folkloric
-- **Eyes Wide Shut** --- Occult ritual, dreamlike precision
-- **The Long Goodbye** --- Revisionist noir, 70s cynicism
-- **Alexander** --- Historical epic with tortured psyche
-- **Interview with the Vampire** --- Gothic romance, melancholy immortality
-- **300 Years of Longing** --- Romantic fantasy, storytelling about storytelling
+## Search Themes
 
----
+Themes make departures from the default taste profile explicit. They contribute
+retrieval terms, anchors, source types, and policies for taste, year, region,
+and form while preserving the user's own query. Themes can be combined by
+repeating `--theme`; content warnings remain a separate validation layer.
 
-## Autonomous Curation
+The `essay-documentary` preset joins Adam Curtis-style archival systems analysis
+with the first-person, digressive journey of Ross McElwee's *Sherman's March*.
+Other presets cover observational documentary, archival memory, political
+systems, outsider artists, queer underground/camp, formal experimentation,
+global repertory, contemporary festivals, and comedy wildcards.
 
-The Crypt Librarian includes an autonomous agent (Claude Agent SDK) for weekly discovery:
+The source catalog is `agent/search_themes.json` in the repository. See
+`references/search-themes.md` for invocation patterns and preset selection.
 
-```bash
-python3 ~/Desktop/Programming/crypt-librarian/agent/crypt_librarian.py   # Run discovery
-python3 ~/Desktop/Programming/crypt-librarian/agent/approve.py           # Review candidates
-```
+## Provider Setup
 
-Uses 5 subagents (taste learner, film discoverer, content validator, database manager, subtitle hunter) with SQLite-backed provenance tracking. Both the interactive skill and autonomous agent share the same `films.json` archive, enabling taste compounding over time.
+| Provider | Requirement | Main role |
+|---|---|---|
+| Keenable | `KEENABLE_API_KEY` and installed `keenable` skill/script | Site-restricted and point-in-time indexed search |
+| Exa | `EXA_API_KEY`, `requests`, and bundled/installed Exa script | Semantic discovery of older official pages |
+| Firecrawl | Authenticated `firecrawl` CLI, normally `FIRECRAWL_API_KEY` | Live landing pages and link maps |
+| Perplexity | Configured MCP integration | Critical discourse and content validation |
 
----
+Run `python3 scripts/cinema_search.py coverage` to confirm local readiness.
 
-## Setup
+## Persistent State
 
-### Prerequisites
+- `films.json` — source of truth for watched/to-watch films and calibrated taste
+- `crypt-librarian.db` — candidates, declined films, and discovery provenance
+- `candidates.json` — review queue generated by the autonomous curation flow
+- `agent_docs/` — detailed repository workflows and architecture
 
-- Python 3.9+
-- `pip install requests`
-- `EXA_API_KEY` env var (for Exa searches)
-- `FIRECRAWL_API_KEY` env var (optional, for deep scraping of Criterion/MUBI/Letterboxd)
-
----
-
-## Related Skills
-
-- **`exa-search`**: Neural web search used by the film discovery scripts.
-- **`firecrawl`**: Web scraping for Criterion collections and Letterboxd lists.
-
----
-
-## Requirements
-
-- Python 3.9+
-- `requests`
-- Exa API key
-
----
-
-## See Also
-
-- **`demos/crypt-librarian/`** --- Full web app demo (VELVET CATALOGUE) with architecture docs, design system, Three.js component documentation, and Claude integration guide. The demo is a git submodule pointing to the source repo.
-
-## Part of Claude-Code-Minoan
-
-This skill is part of [claude-code-minoan](https://github.com/tdimino/claude-code-minoan)---curated Claude Code configuration including skills, MCP servers, slash commands, and CLI tools.
-
-Install:
-
-```bash
-cp -r skills/planning-productivity/crypt-librarian ~/.claude/skills/
-```
+Discovery does not automatically add films. Confirm metadata, deduplicate against
+the archive and declined list, validate content, and preserve source URLs before
+archiving a candidate.

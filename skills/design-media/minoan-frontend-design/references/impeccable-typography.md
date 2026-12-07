@@ -4,7 +4,7 @@
 
 ### Vertical Rhythm
 
-Your line-height should be the base unit for ALL vertical spacing. If body text has `line-height: 1.5` on `16px` type (= 24px), spacing values should be multiples of 24px. This creates subconscious harmony—text and space share a mathematical foundation.
+Use line-height as one anchor for vertical rhythm. If body text has `line-height: 1.5` on `16px` type (= 24px), major spacing values can echo 24px or its fractions. Do not force every interval onto one multiple; tight groups and generous section breaks need deliberate contrast.
 
 ### Modular Scale & Hierarchy
 
@@ -47,7 +47,7 @@ The tactical selection procedure and the reflex-reject list live in the brand re
 
 **Aspire beyond second-reflex typefaces**: Instrument Sans, Plus Jakarta Sans, Outfit, Fraunces, Newsreader, Lora, DM Sans, Cormorant are genuinely good typefaces with real design merit, but they appear so frequently in generated output that they've lost the ability to give a project its own voice. Distinctiveness requires going further: browse foundry catalogs (Pangram Pangram, Velvetyne, ABC Dinamo, Future Fonts, Klim Type Foundry) and choose a face whose letterforms you could identify with the foundry name covered. The right typeface doesn't just avoid the common list—it makes this project unmistakable from the first heading.
 
-**System fonts are underrated**: `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui` looks native, loads instantly, and is highly readable. Consider this for apps where performance > personality.
+**System fonts are underrated for product UI**: `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui` looks native, loads instantly, and is highly readable. Consider this for Operate surfaces where performance and platform familiarity outrank personality. Do not use Impact, Arial Black, or the platform sans as the display voice of an own-world Persuade or Experience surface; source a face whose silhouette carries the direction.
 
 ### Pairing Principles
 
@@ -145,11 +145,24 @@ article p { text-wrap: pretty; }
 body { font-optical-sizing: auto; }
 ```
 
-**ALL-CAPS tracking**: capitals sit too close at default spacing. Add 5–12% letter-spacing (`letter-spacing: 0.05em` to `0.12em`) to short all-caps labels, eyebrows, and small headings. Real small caps (via `font-variant-caps`) need the same treatment, slightly gentler.
+**ALL-CAPS tracking**: capitals sit too close at default spacing. Add 5–10% letter-spacing (`letter-spacing: 0.05em` to `0.10em`) to short functional labels and compact headings. Do not turn that treatment into a kicker or eyebrow block immediately above another heading; integrate meaningful words into the heading or body.
+
+### Display Craft Floor
+
+- Keep tracking at or above `-0.04em`; `-0.02em` to `-0.03em` usually preserves character better.
+- Use `text-wrap: balance` on headings, then verify the actual copy at every breakpoint.
+- Let one- or two-word display text become enormous when the visual world earns it. Set sentence-length headlines smaller so the first viewport retains structure and action.
+- Keep prose in the 45–75ch range; 65–75ch is a useful default for sustained reading.
+- Use no more than three families, and prefer one or two. Every additional family needs a role the existing families cannot perform.
+- Avoid an oversized italic serif as the automatic startup hero. Editorial contexts may earn it; category habit does not.
 
 ## Typography System Architecture
 
 Name tokens semantically (`--text-body`, `--text-heading`), not by value (`--font-size-16`). Include font stacks, size scale, weights, line-heights, and letter-spacing in your token system.
+
+## Stress Testing
+
+Verify typography with long headings, localization expansion, 200% zoom, narrow containers, missing weights, delayed font loading, and fallback metrics. Confirm repeated roles remain identical across screens and states. Functional UI text should remain at least 11px even when a design token scale includes smaller decorative values.
 
 ## Accessibility Considerations
 
@@ -162,4 +175,4 @@ Beyond contrast ratios (which are well-documented), consider:
 
 ---
 
-**Avoid**: More than 2-3 font families per project. Skipping fallback font definitions. Ignoring font loading performance (FOUT/FOIT). Using decorative fonts for body text.
+**Avoid**: More than 2-3 font families per project. Kicker labels above headings. Tracking below `-0.04em`. Sentence-length display text that consumes the viewport. Skipping fallback definitions. Ignoring font loading performance. Using decorative fonts for body text.

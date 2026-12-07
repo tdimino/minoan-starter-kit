@@ -45,6 +45,14 @@ Don't rely on size alone. Combine:
 
 Cards are overused. Spacing and alignment create visual grouping naturally. Use cards only when content is truly distinct and actionable, items need visual comparison in a grid, or content needs clear interaction boundaries. **Never nest cards inside cards**—use spacing, typography, and subtle dividers for hierarchy within a card.
 
+### Heading Rhythm
+
+A heading binds to the content it introduces. Render more space above it than below it. When a heading sits as close or closer to the previous block, it reads as a caption for the wrong content.
+
+### First-Viewport Balance
+
+In an opening multi-column layout, prevent one column from running far below the fold while its sibling ends in the first viewport and floats over dead space. Rebalance the columns, cap the tall region, or continue long content below the opening composition.
+
 ## Container Queries
 
 Viewport queries are for page layouts. **Container queries are for components**:
@@ -95,6 +103,16 @@ Buttons can look small but need large touch targets (44px minimum). Use padding 
 
 Create semantic z-index scales (dropdown → sticky → modal-backdrop → modal → toast → tooltip) instead of arbitrary numbers. For shadows, create a consistent elevation scale (sm → md → lg → xl). **Key insight**: Shadows should be subtle—if you can clearly see it, it's probably too strong.
 
+Declare elevation once. A hairline border paired with a wide diffuse shadow creates the generated "ghost card" signature; choose a defined edge or a soft elevation unless the system explicitly combines them. Reserve hard zero-blur offset shadows for a genuinely neobrutalist world.
+
+## Overflow, Order, and Extremes
+
+- Keep text inside its container and away from opaque overlapping decoration.
+- Move tooltips, menus, and popovers out of clipping ancestors through the top layer, fixed positioning, or portals.
+- Test long text, empty states, sticky elements, overlays, safe areas, zoom, and localization.
+- Keep visual order aligned with DOM, keyboard, and assistive-technology order when the layout reflows.
+- Use decorative stripes and two-axis grid fields only when the subject is an actual canvas, map, blueprint, measurement surface, or comparable system.
+
 ---
 
-**Avoid**: Arbitrary spacing values outside your scale. Making all spacing equal (variety creates hierarchy). Creating hierarchy through size alone - combine size, weight, color, and space.
+**Avoid**: Arbitrary spacing outside the scale. Making all spacing equal. Creating hierarchy through size alone. Nested cards. Ghost-card elevation. Unbalanced first viewports. Decorative grid fields without a subject-matter reason.

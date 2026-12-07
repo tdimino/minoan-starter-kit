@@ -15,5 +15,6 @@ SDK integration, code search, task tracking, project documentation, and developm
 | `react-best-practices` | React/Next.js performance optimization (40+ rules) |
 | `skill-optimizer` | Guide for creating and reviewing effective skills |
 | `stop-slop` | Remove AI writing patterns from prose (5 registers, 200+ patterns) |
+| `tamarru` | Channel Tom di Mino's daimonic writing voice for prose, essays, tweets, poetry, and technical docs |
 | `test-harness-auditor` | Audit repo test/lint/type-check/SA/build/debug infrastructure, generate agent configs with rule library |
 | `user-model-builder` | Build complete userModels with social dossiers and voice analysis |

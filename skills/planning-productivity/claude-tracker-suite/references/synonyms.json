@@ -7,7 +7,6 @@
     ["logo", "symbol", "icon", "emblem", "badge"],
     ["screenshot", "capture", "screengrab"],
     ["image", "picture", "photo"],
-    ["subquadratic", "subq"],
     ["session", "conversation", "transcript"],
     ["resume", "restore", "reopen"],
     ["terminal", "ghostty", "shell", "tty"],

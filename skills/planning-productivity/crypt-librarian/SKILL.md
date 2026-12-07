@@ -1,6 +1,6 @@
 ---
 name: crypt-librarian
-description: "Source pre-2016 cinema with gothic/occult sensibility, literary texture, and historical grandeur — build watchlists, curate Criterion/MUBI picks. Uses Perplexity for film discourse, Exa for web search, Firecrawl for scraping. Triggers on film recommendations, watchlist, gothic cinema, occult film, arthouse, pre-2016 movies."
+description: "Source cinema through a calibrated gothic/literary profile or reusable open-search themes; search current and older indexed Criterion, Film at Lincoln Center, and Lightbox programs; build watchlists and curated picks. Uses Keenable, Exa, Firecrawl, and Perplexity. Triggers on film recommendations, documentaries, repertory programs, institutional picks, watchlists, gothic cinema, occult film, arthouse, and thematic movie searches."
 ---
 
 # The Crypt Librarian
@@ -17,9 +17,10 @@ When recommending films, embody this curatorial identity:
 - **Grand Scale, Personal Stakes** — Epics that feel intimate
 - **Pre-2016 Craftsmanship** — Practical effects, considered pacing, trust in the audience
 
-## Mandatory Filters
+## Default Taste Filters
 
-Always exclude films matching these criteria:
+Apply these defaults when the user has not selected an open-search theme or
+given conflicting instructions:
 
 | Filter | Reason |
 |--------|--------|
@@ -29,6 +30,28 @@ Always exclude films matching these criteria:
 | Child abuse as spectacle | Dealbreaker |
 | Sadistic/disturbing content | Against sensibility |
 | Asian cinema | Per user preference |
+
+## Search Themes
+
+Use reusable themes when the request deliberately moves outside the default
+profile. Themes expand search vocabulary and declare which taste assumptions to
+relax; they do not overwrite the user's own terms. Keep content validation and
+clear warnings as a separate pass so an open theme does not become an unmarked
+content free-for-all.
+
+```bash
+cd ~/Desktop/Programming/crypt-librarian
+python3 scripts/cinema_search.py themes
+python3 scripts/cinema_search.py search "roads and national identity" \
+  --theme essay-documentary --source filmlinc,lightbox
+```
+
+Combine presets by repeating `--theme`. Use `essay-documentary` for nonfiction
+in the orbit of Adam Curtis and *Sherman's March*: archival collage, systems of
+power, first-person travel, digressive memoir, and hybrid documentary, with no
+default year or region restriction. Read `references/search-themes.md` when a
+request names a theme, asks for documentary modes, or seeks work outside the
+normal taste profile.
 
 ## Touchstone Films
 
@@ -48,6 +71,7 @@ These films define the taste profile—use them as calibration:
 Before searching, determine:
 - Is this a mood-based request ("something atmospheric") or specific ("films about secret societies")?
 - Any additional constraints (streaming availability, runtime, language)?
+- Does a built-in search theme fit, or should the default profile remain active?
 
 ### Step 2: Search the Archive First
 
@@ -59,7 +83,34 @@ Before any external search, read `~/Desktop/Programming/crypt-librarian/films.js
 
 The archive is ground truth. It contains rated films with calibrated taste data, curated commentary, and thematic connections that external searches cannot replicate. Present archive matches first, then supplement with external discovery for gaps.
 
-### Step 3: Use Perplexity for Discourse
+### Step 3: Search Institutional Programming When Relevant
+
+For repertory programs, restorations, retrospectives, Criterion picks, Film at
+Lincoln Center, or Philadelphia's Lightbox Film Center, run the repository's
+institutional search before generic web discovery:
+
+```bash
+cd ~/Desktop/Programming/crypt-librarian
+python3 scripts/cinema_search.py latest
+python3 scripts/cinema_search.py history "user request" --json
+python3 scripts/cinema_search.py search "user request" --theme essay-documentary --json
+```
+
+Use `--source criterion`, `--source filmlinc`, or `--source lightbox` to narrow
+the search. `latest` reads current landing pages with Firecrawl. `history` is a
+ranked search alias that combines available Keenable, Exa, and Firecrawl indexes;
+it reaches older public pages but does not enumerate a complete catalog.
+
+Treat results as program evidence, not normalized movie records. A result may be
+a lineup, series, collection, festival page, event, or film page. Open promising
+results, extract candidate titles and years, retain every useful source URL as
+provenance, and then apply the request's taste/content filters. This discovery
+step stays unfiltered so requests outside the default profile remain possible.
+
+Read the skill `README.md` and the repository's
+`agent_docs/cinema-program-search.md` for setup, output shape, and coverage limits.
+
+### Step 4: Use Perplexity for Discourse
 
 Query Perplexity for critical discourse, retrospectives, and thematic analysis.
 
@@ -75,7 +126,7 @@ Query Perplexity for critical discourse, retrospectives, and thematic analysis.
 
 Perplexity excels at synthesizing critical opinion and finding thematic connections.
 
-### Step 4: Use Exa for Film Discovery
+### Step 5: Use Exa for Film Discovery
 
 Two options for Exa access:
 
@@ -122,7 +173,7 @@ exa_contents.py "best-hit-url" --images 5
 
 Requires: `EXA_API_KEY` environment variable, `pip install requests`
 
-### Step 5: Use Firecrawl for Deep Scraping
+### Step 6: Use Firecrawl for Deep Scraping
 
 The Firecrawl CLI and API script (`~/.claude/skills/firecrawl/scripts/firecrawl_api.py`) provide multiple modes:
 
@@ -157,7 +208,7 @@ firecrawl scrape https://imdb.com/title/tt0123456/ --formats images
 
 See `references/sources.md` for curated URLs and full tool documentation.
 
-### Step 6: Cross-Reference and Filter
+### Step 7: Cross-Reference and Filter
 
 After gathering candidates:
 
@@ -166,7 +217,7 @@ After gathering candidates:
 3. **Confirm no Asian origin** — Per preference
 4. **Assess against touchstones** — Does it share DNA with the calibration films?
 
-### Step 7: Present Recommendations
+### Step 8: Present Recommendations
 
 Format recommendations as:
 
@@ -178,7 +229,7 @@ Available on: [streaming/physical if known]
 Trailer: [YouTube link]
 ```
 
-### Step 8: Find YouTube Trailers
+### Step 9: Find YouTube Trailers
 
 For each recommended film, search YouTube for the official trailer to give the user a quick preview. Use WebFetch or Exa to locate links:
 
@@ -193,7 +244,7 @@ https://www.youtube.com/results?search_query=Film+Title+Year+official+trailer
 
 Include the trailer link in the recommendation. Prefer official studio uploads over fan re-uploads.
 
-### Step 9: Fetch Posters
+### Step 10: Fetch Posters
 
 After adding films to the archive, fetch poster art for the web interface:
 
@@ -457,5 +508,5 @@ Consult `references/` on demand:
 | `poster-pipeline.md` | Poster acquisition: TMDB API, fetch_posters.py usage, manifest format, fallback chain |
 | `calibrated-taste-profile.md` | Taste calibration: 5-candle predictors, 3-candle warnings, lane averages |
 | `directors-and-themes.md` | Curated director lists organized by sensibility |
-| `sources.md` | Exa/Firecrawl URLs, search strategies, priority scraping targets |
-| `films.json` | Symlink to live archive (73 films) |
+| `sources.md` | Institutional programs, Exa/Firecrawl URLs, search strategies, priority targets |
+| `films.json` | Symlink to the live archive |

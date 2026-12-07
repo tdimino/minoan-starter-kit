@@ -56,6 +56,21 @@ The hard rule is not "transform and opacity only." The hard rule is: avoid anima
 
 Use CSS custom properties for cleaner stagger: `animation-delay: calc(var(--i, 0) * 50ms)` with `style="--i: 0"` on each item. **Cap total stagger time**—10 items at 50ms = 500ms total. For many items, reduce per-item delay or cap staggered count.
 
+Stagger siblings when a list appears as a list. Do not reinterpret every scrolled section as a staggered list or repeat the same fade-and-rise entrance down the entire page.
+
+## Set a Motion Thesis
+
+Before implementation, identify:
+
+- one focal sequence or interaction that deserves authorship;
+- state and navigation changes that need continuity;
+- controls and outcomes that need acknowledgment;
+- expensive effects and how often they run.
+
+The focal moment should come from the product and surface concept. A generic hover lift, parallax layer, or scroll reveal is not a thesis.
+
+Reserve decorative blinking cursors for real editable fields. Do not scale or rotate a static image on hover merely to signal activity; place feedback on the actionable container or use an interaction tied to meaning.
+
 ## Reduced Motion
 
 This is not optional. Vestibular disorders affect ~35% of adults over 40.
@@ -106,7 +121,7 @@ Don't use `will-change` preemptively—only when animation is imminent (`:hover`
 
 ---
 
-**Avoid**: Animating everything (animation fatigue is real). Using >500ms for UI feedback. Ignoring `prefers-reduced-motion`. Using animation to hide slow loading.
+**Avoid**: Animating everything. Identical section reveals. Decorative blinking cursors. Automatic image zoom on hover. Using >500ms for routine feedback. Ignoring `prefers-reduced-motion`. Using animation to hide slow loading.
 
 ## Text Animation Catalog
 

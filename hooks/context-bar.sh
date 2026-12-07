@@ -56,8 +56,13 @@ for i in range(WIDTH):
 danger = gradient_color(min(pct, 100))
 out += " " + fg(*danger) + f"{pct}%" + RESET
 
-# Append token count after separator
-used_tokens = cw.get("context_window_size", 0) * pct // 100 if pct else 0
+# Append token count after separator. Since Claude Code 2.1.336, used_percentage
+# measures the auto-compact window, not context_window_size, so their product
+# overstates usage; label the reported count when present.
+used_tokens = cw.get("total_input_tokens")
+if used_tokens is None:
+    used_tokens = cw.get("context_window_size", 0) * pct // 100 if pct else 0
+used_tokens = int(used_tokens)
 if used_tokens >= 1000:
     token_str = f"{used_tokens // 1000}k"
 else:

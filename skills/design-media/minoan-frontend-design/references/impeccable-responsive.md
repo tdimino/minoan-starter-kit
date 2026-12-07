@@ -97,6 +97,21 @@ When you need different crops/compositions (not just resolutions):
 
 **Navigation**: Three stages—hamburger + drawer on mobile, horizontal compact on tablet, full with labels on desktop. **Tables**: Transform to cards on mobile using `display: block` and `data-label` attributes. **Progressive disclosure**: Use `<details>/<summary>` for content that can collapse on mobile.
 
+Responsive behavior should be structural. Decide what reorders, collapses, wraps, scrolls, or remains fixed based on content priority. Preserve logical DOM, focus, and assistive-technology order when visual placement changes.
+
+## Stress the In-Between States
+
+Test narrow, intermediate, and wide layouts rather than only phone and desktop endpoints. Also test:
+
+- 200% browser zoom and larger user font settings;
+- long headings and German/Finnish-style localization expansion;
+- empty, loading, error, and dense-data states;
+- landscape phones and split-screen tablets;
+- safe areas, virtual keyboards, and sticky controls;
+- pointer, keyboard, and touch paths at the same width.
+
+Treat overflow as a design defect unless the region has an explicit scrolling affordance. A screenshot at one clean endpoint cannot verify responsive behavior.
+
 ## Testing: Don't Trust DevTools Alone
 
 DevTools device emulation is useful for layout but misses:
@@ -111,4 +126,4 @@ DevTools device emulation is useful for layout but misses:
 
 ---
 
-**Avoid**: Desktop-first design. Device detection instead of feature detection. Separate mobile/desktop codebases. Ignoring tablet and landscape. Assuming all mobile devices are powerful.
+**Avoid**: Desktop-first design. Device detection instead of feature detection. Separate mobile/desktop codebases. Testing only endpoint widths. Visual reordering that breaks focus order. Ignoring zoom, localization, tablet, landscape, or low-power devices.
