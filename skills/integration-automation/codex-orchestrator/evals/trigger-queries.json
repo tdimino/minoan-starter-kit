@@ -1,5 +1,7 @@
 [
   {"query": "Have Codex Astra review this patch at high reasoning", "should_trigger": true},
+  {"query": "Run the builder on Astra 6.3 in persistent mode until the tests pass", "should_trigger": true},
+  {"query": "Spawn a GPT-6.3 Astra debugger subagent on this stack trace", "should_trigger": true},
   {"query": "Spawn an Astra architect on the priority tier", "should_trigger": true},
   {"query": "Delegate this migration to Codex with GPT-6-Astra ultra", "should_trigger": true},
   {"query": "Use a Codex subagent to debug this race condition", "should_trigger": true},

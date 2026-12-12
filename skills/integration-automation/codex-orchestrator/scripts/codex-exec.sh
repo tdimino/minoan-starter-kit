@@ -47,15 +47,6 @@ _with_pty() {
     fi
 }
 
-# Auto-update check: run version check with auto-update enabled
-if [ "${CODEX_ORCHESTRATOR_SKIP_UPDATE:-}" != "1" ]; then
-    echo -e "${BLUE}Checking Codex CLI version...${NC}"
-    if ! "$SCRIPT_DIR/codex-version-check.sh" --auto-update; then
-        echo -e "${YELLOW}Warning: Could not verify/update Codex CLI version${NC}"
-    fi
-    echo ""
-fi
-
 show_usage() {
     echo "Usage: codex-exec.sh <profile> \"<prompt>\" [options]"
     echo ""
@@ -76,8 +67,9 @@ show_usage() {
     echo ""
     echo "Options:"
     echo "  --model <model>       Override model (default: per-profile, see below)"
-    echo "  --astra               Shortcut for --model gpt-6-astra"
-    echo "  --reasoning <level>   Override reasoning effort: none, minimal, low, medium, high, xhigh, max, ultra"
+    echo "  --astra               Shortcut for --model gpt-6.3-astra"
+    echo "  --reasoning <level>   Override reasoning effort: none, minimal, low, medium, high, xhigh, max, ultra,"
+    echo "                        persistent (gpt-6.3-astra only; can run for hours)"
     echo "  --service-tier <tier> Override service tier: default, priority"
     echo "  --sandbox <mode>      Sandbox mode: read-only, workspace-write, danger-full-access"
     echo "  --no-approve          Force read-only sandbox (no file writes)"
@@ -194,7 +186,7 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --astra)
-            MODEL="gpt-6-astra"
+            MODEL="gpt-6.3-astra"
             shift
             ;;
         --reasoning)
@@ -286,15 +278,33 @@ fi
 
 # Validate Astra's model-specific permutations. Keeping the matrix explicit
 # catches typos before Codex starts and makes future capability changes local.
-if [ "$MODEL" = "gpt-6-astra" ]; then
-    case "$REASONING" in
-        low|medium|high|xhigh|max|ultra) ;;
-        *)
-            echo -e "${RED}Error: GPT-6-Astra reasoning must be one of: low, medium, high, xhigh, max, ultra${NC}"
+case "$MODEL" in
+    gpt-6.3-astra)
+        case "$REASONING" in
+            low|medium|high|xhigh|max|ultra|persistent) ;;
+            *)
+                echo -e "${RED}Error: $MODEL reasoning must be one of: low, medium, high, xhigh, max, ultra, persistent${NC}"
+                exit 1
+                ;;
+        esac
+        ;;
+    gpt-6.2-astra|gpt-6-astra)
+        case "$REASONING" in
+            low|medium|high|xhigh|max|ultra) ;;
+            *)
+                echo -e "${RED}Error: $MODEL reasoning must be one of: low, medium, high, xhigh, max, ultra (persistent needs gpt-6.3-astra)${NC}"
+                exit 1
+                ;;
+        esac
+        ;;
+    *)
+        # persistent can hold a run for hours; no other model has it.
+        if [ "$REASONING" = "persistent" ]; then
+            echo -e "${RED}Error: persistent needs gpt-6.3-astra (pass --astra); the model here is ${MODEL:-the Codex default}${NC}"
             exit 1
-            ;;
-    esac
-fi
+        fi
+        ;;
+esac
 
 case "$SERVICE_TIER" in
     ""|default|priority) ;;
@@ -308,9 +318,19 @@ if [ -n "$API_MODE" ] && [ -n "$SERVICE_TIER" ]; then
     echo -e "${RED}Error: --service-tier configures Codex CLI subagents and cannot be combined with --api${NC}"
     exit 1
 fi
-if [ -n "$API_MODE" ] && [ "$MODEL" = "gpt-6-astra" ]; then
-    echo -e "${RED}Error: GPT-6-Astra is exposed here as a Codex CLI subagent and cannot be combined with --api${NC}"
+if [ -n "$API_MODE" ] && [[ "$MODEL" == gpt-6*-astra ]]; then
+    echo -e "${RED}Error: Astra is exposed here as a Codex CLI subagent and cannot be combined with --api${NC}"
     exit 1
+fi
+
+# Auto-update check, after validation: a bad argument should fail at once,
+# not after a network call and a possible global npm update.
+if [ "${CODEX_ORCHESTRATOR_SKIP_UPDATE:-}" != "1" ]; then
+    echo -e "${BLUE}Checking Codex CLI version...${NC}"
+    if ! "$SCRIPT_DIR/codex-version-check.sh" --auto-update; then
+        echo -e "${YELLOW}Warning: Could not verify/update Codex CLI version${NC}"
+    fi
+    echo ""
 fi
 
 # Auto-configure read-only profiles

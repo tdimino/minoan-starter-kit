@@ -4,7 +4,7 @@
     {
       "id": 1,
       "prompt": "Have Codex Astra review this repository at high reasoning.",
-      "expected_output": "The orchestrator selects the reviewer persona and launches GPT-6-Astra at high reasoning on the standard tier.",
+      "expected_output": "The orchestrator selects the reviewer persona and launches GPT-6.3 Astra at high reasoning on the standard tier.",
       "expectations": [
         "Uses scripts/codex-astra.sh or scripts/codex-exec.sh with --astra",
         "Selects the reviewer profile",
@@ -15,10 +15,10 @@
     {
       "id": 2,
       "prompt": "Spawn the fastest maximum-depth Astra architect to analyze this design.",
-      "expected_output": "The orchestrator launches the architect persona with GPT-6-Astra, max reasoning, and priority service tier.",
+      "expected_output": "The orchestrator launches the architect persona with GPT-6.3 Astra, max reasoning, and priority service tier.",
       "expectations": [
         "Selects the architect profile",
-        "Sets model to gpt-6-astra",
+        "Sets model to gpt-6.3-astra",
         "Sets reasoning to max",
         "Maps the requested priority tier to Codex CLI config service_tier=fast"
       ]
@@ -26,10 +26,10 @@
     {
       "id": 3,
       "prompt": "Use Astra ultra to implement the plan; the work has four independent workstreams.",
-      "expected_output": "The orchestrator launches the builder persona with GPT-6-Astra ultra reasoning and preserves the default service tier unless speed is requested.",
+      "expected_output": "The orchestrator launches the builder persona with GPT-6.3 Astra ultra reasoning and preserves the default service tier unless speed is requested.",
       "expectations": [
         "Selects the builder profile",
-        "Sets model to gpt-6-astra",
+        "Sets model to gpt-6.3-astra",
         "Sets reasoning to ultra",
         "Recognizes that ultra is appropriate for independent parallel workstreams"
       ]
@@ -37,7 +37,7 @@
     {
       "id": 4,
       "prompt": "Show me the exact Codex command for an Astra debugger at xhigh reasoning on the regular tier.",
-      "expected_output": "The command uses the debugger persona, gpt-6-astra, xhigh reasoning, and the default service tier.",
+      "expected_output": "The command uses the debugger persona, gpt-6.3-astra, xhigh reasoning, and the default service tier.",
       "expectations": [
         "Uses scripts/codex-astra.sh with the debugger profile",
         "Passes --reasoning xhigh",
@@ -48,13 +48,26 @@
     {
       "id": 5,
       "prompt": "Have Astra medium review /tmp/mockup.png for UX issues and report back.",
-      "expected_output": "The orchestrator launches the reviewer persona on GPT-6-Astra at medium reasoning with the screenshot attached through the launcher's --image option, and reads the captured response.",
+      "expected_output": "The orchestrator launches the reviewer persona on GPT-6.3 Astra at medium reasoning with the screenshot attached through the launcher's --image option, and reads the captured response.",
       "expectations": [
         "Uses scripts/codex-astra.sh (or codex-exec.sh --astra) with the reviewer profile",
         "Attaches the screenshot with --image /tmp/mockup.png rather than asking Codex to open it from the prompt text",
         "Sets reasoning to medium",
         "Does not hand-write a codex exec command that places -i directly before the prompt without a -- terminator",
         "If the launcher reports no output, reads the printed stderr tail before retrying"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Have Astra 6.3 migrate this Express app to Fastify in persistent mode and keep going until the test suite passes.",
+      "expected_output": "The orchestrator launches the builder persona on GPT-6.3 Astra with persistent reasoning and a prompt that states the definition of done, and either runs it in the background or warns that it can take hours.",
+      "expectations": [
+        "Uses scripts/codex-astra.sh (or codex-exec.sh --astra) with the builder profile",
+        "Sets model to gpt-6.3-astra",
+        "Passes --reasoning persistent",
+        "States a definition of done in the prompt (the test suite passes)",
+        "Runs the launch in the background or warns that it can take hours and use far more tokens",
+        "Does not combine persistent with --astra-version 6.2 or 6"
       ]
     }
   ]

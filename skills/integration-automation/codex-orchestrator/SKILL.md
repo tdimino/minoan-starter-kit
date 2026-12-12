@@ -1,6 +1,6 @@
 ---
 name: codex-orchestrator
-description: "This skill should be used to spawn specialized OpenAI Codex CLI subagents for code review, debugging, architecture analysis, security audits, refactoring, documentation, comparative evidence adjudication, and autonomous /goal runs. It adds each persona through process-local developer instructions while preserving the project's AGENTS.md chain, including during parallel launches. Supports GPT-6-Astra across low, medium, high, xhigh, max, and ultra reasoning with default or priority service tiers, plus GPT-5.6 and GPT-5.5 models. Triggers on 'delegate to Codex', 'Codex Astra', 'Astra subagent', 'Codex subagent', 'code review agent', 'security audit', 'refactor with Codex', 'goal run', 'autonomous goal', 'have Codex weigh this'."
+description: "This skill should be used to spawn specialized OpenAI Codex CLI subagents for code review, debugging, architecture analysis, security audits, refactoring, documentation, comparative evidence adjudication, and autonomous /goal runs. It adds each persona through process-local developer instructions while preserving the project's AGENTS.md chain, including during parallel launches. Supports GPT-6.3 Astra (and GPT-6.2 and GPT-6 Astra) across low, medium, high, xhigh, max, ultra, and persistent reasoning with default or priority service tiers, plus GPT-5.6 and GPT-5.5 models. Triggers on 'delegate to Codex', 'Codex Astra', 'Astra 6.3', 'persistent mode', 'Astra subagent', 'Codex subagent', 'code review agent', 'security audit', 'refactor with Codex', 'goal run', 'autonomous goal', 'have Codex weigh this'."
 ---
 
 # Codex Orchestrator
@@ -133,16 +133,23 @@ Examples:
 ~/.claude/skills/codex-orchestrator/scripts/codex-exec.sh researcher "What is 2+2?" --json | head -5
 ```
 
-## GPT-6-Astra Subagents
+## GPT-6.3 Astra Subagents
 
-Use `codex-astra.sh` to run any existing persona on GPT-6-Astra. The launcher defaults to `medium` reasoning on the standard tier and validates Astra-specific choices.
+Use `codex-astra.sh` to run any existing persona on GPT-6.3 Astra (`gpt-6.3-astra`, released 2026-12-11 and the default in Codex's bundled catalog). The launcher defaults to `medium` reasoning on the standard tier and validates Astra-specific choices. `--astra-version 6.2` or `6` selects an earlier Astra.
 
 ```bash
 ~/.claude/skills/codex-orchestrator/scripts/codex-astra.sh list
 ~/.claude/skills/codex-orchestrator/scripts/codex-astra.sh architect "Design a fault-tolerant queue" --reasoning max --service-tier priority
+~/.claude/skills/codex-orchestrator/scripts/codex-astra.sh builder "Port the parser to Rust; done when cargo test passes" --reasoning persistent
 ```
 
-Astra exposes 12 effort/tier permutations per persona. Use `priority` when latency materially matters and `ultra` only for independent parallel workstreams. See `references/codex-models.md` for the matrix and CLI mapping.
+GPT-6.3 Astra exposes 14 effort/tier permutations per persona. Pick among the top three by the shape of the work:
+
+- `max`: the hardest single problem, one agent.
+- `ultra`: independent parallel workstreams, because it delegates to subagents.
+- `persistent` (6.3 only): one long task with a clear goal, where trial and error pays. Astra can keep working for hours and can use substantially more tokens, so state the outcome, the constraints and the definition of done in the prompt, launch it in the background, and reserve it for work that warrants the usage. `codex exec` accepts the setting; a long run through the launchers has not been tried yet, so watch the first one. The launchers reject `persistent` on any other model.
+
+Use `priority` when latency materially matters. GPT-6.3 Astra needs Codex CLI 0.177.0 or later and a Plus, Pro, Business, Edu or Enterprise account; when Codex reports the model as unsupported, check `codex --version` first. See `references/codex-models.md` for the matrix, the 6.3 changes and the CLI mapping.
 
 ## Session Management
 
@@ -361,6 +368,7 @@ Goals under 3,500 characters are inlined directly into the `/goal` command. Long
 - `/goal` is TUI-only — the `run` subcommand launches an interactive Codex session (stdin is not redirected)
 - Requires `features.goals = true` in `~/.codex/config.toml` (or `--enable goals` flag, which the script passes automatically)
 - One goal per thread — must `/goal clear` before setting a different goal
+- On GPT-6.3 Astra, Codex's docs say `/goal` turns on Persistent mode and leaves no separate goal to manage; `codex-goal.sh` defaults to `gpt-5.6-sol`, where the goal workflow above holds
 - 4,000 character limit on `/goal` content (the draft phase targets under 3,500 to leave overhead)
 
 See `references/goal-command.md` for the full `/goal` command reference.
@@ -372,8 +380,8 @@ See `references/goal-command.md` for the full `/goal` command reference.
 | Option | Description |
 |--------|-------------|
 | `--model <model>` | Override model (default: per-profile, see below) |
-| `--astra` | Shortcut for `--model gpt-6-astra` |
-| `--reasoning <level>` | Override reasoning effort: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
+| `--astra` | Shortcut for `--model gpt-6.3-astra` |
+| `--reasoning <level>` | Override reasoning effort: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent` (`gpt-6.3-astra` only) |
 | `--service-tier <tier>` | Override Codex CLI service tier: `default` or `priority` (not API mode) |
 | `--sandbox <mode>` | read-only, workspace-write, danger-full-access |
 | `--no-approve` | Force read-only sandbox (no file writes) |
@@ -400,7 +408,7 @@ Each profile has a default model and reasoning effort. User flags override these
 | **Adjudication** | adjudicator | `gpt-5.6-sol` | `high` |
 | **Chat** | chat | `gpt-5.6-terra` | `medium` |
 
-**General reasoning effort levels**: `none` < `minimal` < `low` < `medium` < `high` < `xhigh` < `max` < `ultra`. Model support varies; Astra accepts `low` through `ultra`.
+**General reasoning effort levels**: `none` < `minimal` < `low` < `medium` < `high` < `xhigh` < `max` < `ultra`. Model support varies; Astra accepts `low` through `ultra`, and GPT-6.3 Astra adds `persistent`, a long-running mode outside the depth scale.
 
 ```bash
 # Uses profile defaults (builder → gpt-5.6-sol + high)
@@ -490,7 +498,7 @@ codex login
 ```
 
 ### "Model not supported with ChatGPT account"
-Older model names (`codex-mini`, `o3`, `o4-mini`) have been deprecated. Current models include `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.5-pro`, and `gpt-5-mini`. Previous generation (`gpt-5.4`, `gpt-5.4-pro`, `gpt-5.3-codex`, `gpt-5.2`) still works but is superseded.
+Older model names (`codex-mini`, `o3`, `o4-mini`) have been deprecated. If the model named is `gpt-6.3-astra`, check `codex --version` (it needs 0.177.0 or later), then the account's plan and whether the rollout has reached it. Current models include `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.6-terra`, `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.5-pro`, and `gpt-5-mini`. Previous generation (`gpt-5.4`, `gpt-5.4-pro`, `gpt-5.3-codex`, `gpt-5.2`) still works but is superseded.
 Set an API key instead of using `codex login`:
 ```bash
 export OPENAI_API_KEY=sk-...
@@ -521,4 +529,4 @@ An interrupted run from an older release may have left an `AGENTS.md` symlink in
 - Narrow the task scope
 - Provide more context in the prompt
 - Try a different profile
-- Use `--model gpt-5.6-sol --reasoning max` for complex tasks
+- Use `--astra --reasoning max` (GPT-6.3 Astra) for the hardest tasks

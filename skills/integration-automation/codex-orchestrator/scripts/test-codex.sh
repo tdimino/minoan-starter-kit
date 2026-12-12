@@ -220,44 +220,87 @@ else
     test_fail "Session or goal launcher is missing process-local persona injection"
 fi
 
-# Test 11: GPT-6-Astra permutations
-echo -e "\n${YELLOW}Test 11: GPT-6-Astra Permutations${NC}"
+# Test 11: GPT-6.3 Astra permutations
+echo -e "\n${YELLOW}Test 11: GPT-6.3 Astra Permutations${NC}"
 if bash -n "$SKILL_DIR/scripts/codex-astra.sh" && bash -n "$SKILL_DIR/scripts/codex-exec.sh"; then
     test_pass "Astra launch scripts have valid shell syntax"
 else
     test_fail "Astra launch scripts have shell syntax errors"
 fi
-if grep -q 'ASTRA_MODEL="gpt-6-astra"' "$SKILL_DIR/scripts/codex-astra.sh"; then
-    test_pass "Astra launcher pins the GPT-6-Astra model ID"
+if grep -q '^ASTRA_MODEL="gpt-6.3-astra"' "$SKILL_DIR/scripts/codex-astra.sh"; then
+    test_pass "Astra launcher defaults to the GPT-6.3 Astra model ID"
 else
-    test_fail "Astra launcher is missing the GPT-6-Astra model ID"
+    test_fail "Astra launcher does not default to the GPT-6.3 Astra model ID"
 fi
-astra_permutations=$("$SKILL_DIR/scripts/codex-astra.sh" list | grep -Ec '^(low|medium|high|xhigh|max|ultra)[[:space:]]+(default|priority)[[:space:]]*$' || true)
-if [ "$astra_permutations" -eq 12 ]; then
-    test_pass "Astra launcher exposes all 12 effort/tier permutations"
+astra_permutations=$("$SKILL_DIR/scripts/codex-astra.sh" list | grep -Ec '^(low|medium|high|xhigh|max|ultra|persistent)[[:space:]]+(default|priority)[[:space:]]*$' || true)
+if [ "$astra_permutations" -eq 14 ]; then
+    test_pass "Astra launcher exposes all 14 effort/tier permutations"
 else
-    test_fail "Astra launcher exposed $astra_permutations permutations instead of 12"
-fi
-if "$SKILL_DIR/scripts/codex-astra.sh" reviewer "test" --reasoning minimal >/dev/null 2>&1; then
-    test_fail "Astra launcher accepted an unsupported reasoning effort"
-else
-    test_pass "Astra launcher rejects unsupported reasoning efforts before launch"
-fi
-if "$SKILL_DIR/scripts/codex-astra.sh" reviewer "test" --service-tier flex >/dev/null 2>&1; then
-    test_fail "Astra launcher accepted an unsupported service tier"
-else
-    test_pass "Astra launcher rejects unsupported service tiers before launch"
+    test_fail "Astra launcher exposed $astra_permutations permutations instead of 14"
 fi
 
-# Stub Codex so accepted permutations can be checked at the argv boundary
-# without network access or model usage.
+# Stub Codex so every Astra case, accepted or rejected, is checked at the argv
+# boundary without network access, the auto-updater or model usage. A rejection
+# test that only looked at the exit code would launch the real codex the day
+# the validation broke.
 astra_test_root=$(mktemp -d "${TMPDIR:-/tmp}/codex-astra-test.XXXXXX")
 astra_fake_bin="$astra_test_root/bin"
 astra_work_dir="$astra_test_root/work"
 astra_capture="$astra_test_root/argv.txt"
+astra_output="$astra_test_root/output.txt"
 mkdir -p "$astra_fake_bin" "$astra_work_dir"
 printf '%s\n' '#!/bin/bash' 'printf '\''%s\n'\'' "$@" > "$ASTRA_CAPTURE_FILE"' > "$astra_fake_bin/codex"
 chmod +x "$astra_fake_bin/codex"
+
+# rejects <script> <expected error text> <args...>: the script must exit
+# non-zero, print the expected text, and never reach the codex stub.
+rejects() {
+    local script="$1" expected="$2"
+    shift 2
+    rm -f "$astra_capture"
+    if (
+        cd "$astra_work_dir"
+        PATH="$astra_fake_bin:$PATH" ASTRA_CAPTURE_FILE="$astra_capture" CODEX_ORCHESTRATOR_SKIP_UPDATE=1 \
+            "$SKILL_DIR/scripts/$script" "$@" >"$astra_output" 2>&1
+    ); then
+        return 1
+    fi
+    # codex-exec.sh prints its errors on stdout, codex-astra.sh on stderr.
+    [ ! -e "$astra_capture" ] && grep -Fq -- "$expected" "$astra_output"
+}
+
+if rejects codex-astra.sh "gpt-6.2-astra reasoning must be one of" builder "test" --reasoning persistent --astra-version 6.2 \
+    && rejects codex-astra.sh "gpt-6.2-astra reasoning must be one of" builder "test" --astra-version 6.2 --reasoning persistent \
+    && rejects codex-astra.sh "gpt-6-astra reasoning must be one of" builder "test" --astra-version 6 --reasoning persistent; then
+    test_pass "Astra launcher itself rejects persistent on GPT-6.2 and GPT-6 Astra, in either flag order"
+else
+    test_fail "Astra launcher let persistent through on an Astra older than 6.3"
+fi
+if rejects codex-astra.sh "--astra-version must be one of" builder "test" --astra-version 7 \
+    && rejects codex-astra.sh "use a space" builder "test" --astra-version=6.2; then
+    test_pass "Astra launcher rejects unknown versions and the --flag=value form before launch"
+else
+    test_fail "Astra launcher accepted an unknown Astra version or a --flag=value form"
+fi
+if rejects codex-astra.sh "reasoning must be one of" reviewer "test" --reasoning minimal \
+    && rejects codex-astra.sh "reasoning must be one of" reviewer "test" --reasoning "max ultra" \
+    && rejects codex-astra.sh "reasoning must be one of" reviewer "test" --reasoning ""; then
+    test_pass "Astra launcher rejects unsupported, multi-word and empty reasoning efforts before launch"
+else
+    test_fail "Astra launcher accepted an unsupported, multi-word or empty reasoning effort"
+fi
+if rejects codex-astra.sh "service tier must be one of" reviewer "test" --service-tier flex; then
+    test_pass "Astra launcher rejects unsupported service tiers before launch"
+else
+    test_fail "Astra launcher accepted an unsupported service tier"
+fi
+if rejects codex-exec.sh "persistent needs gpt-6.3-astra" builder "test" --model gpt-6-astra --reasoning persistent \
+    && rejects codex-exec.sh "persistent needs gpt-6.3-astra" builder "test" --reasoning persistent \
+    && rejects codex-exec.sh "persistent needs gpt-6.3-astra" chat "test" --api --reasoning persistent; then
+    test_pass "codex-exec.sh rejects persistent on every model but gpt-6.3-astra, API mode included"
+else
+    test_fail "codex-exec.sh let persistent through on a model other than gpt-6.3-astra"
+fi
 
 capture_astra() {
     (
@@ -270,7 +313,7 @@ capture_astra() {
 }
 
 if capture_astra builder "default prompt with spaces" \
-    && grep -Fxq 'gpt-6-astra' "$astra_capture" \
+    && grep -Fxq 'gpt-6.3-astra' "$astra_capture" \
     && grep -Fxq 'model_reasoning_effort="medium"' "$astra_capture" \
     && grep -Fxq 'service_tier="default"' "$astra_capture" \
     && grep -Fxq 'default prompt with spaces' "$astra_capture"; then
@@ -280,14 +323,14 @@ else
 fi
 
 astra_matrix_ok=true
-for effort in low medium high xhigh max ultra; do
+for effort in low medium high xhigh max ultra persistent; do
     for tier in default priority; do
         expected_cli_tier="$tier"
         if [ "$tier" = "priority" ]; then
             expected_cli_tier="fast"
         fi
         if ! capture_astra architect "matrix-$effort-$tier" --reasoning "$effort" --service-tier "$tier" \
-            || ! grep -Fxq 'gpt-6-astra' "$astra_capture" \
+            || ! grep -Fxq 'gpt-6.3-astra' "$astra_capture" \
             || ! grep -Fxq "model_reasoning_effort=\"$effort\"" "$astra_capture" \
             || ! grep -Fxq "service_tier=\"$expected_cli_tier\"" "$astra_capture" \
             || ! grep -Fxq "matrix-$effort-$tier" "$astra_capture"; then
@@ -297,16 +340,25 @@ for effort in low medium high xhigh max ultra; do
     done
 done
 if [ "$astra_matrix_ok" = true ]; then
-    test_pass "All 12 Astra permutations forward exact Codex argv (priority maps to fast)"
+    test_pass "All 14 Astra permutations forward exact Codex argv (priority maps to fast)"
 else
     test_fail "Astra argv forwarding failed for $effort/$tier"
+fi
+
+if capture_astra reviewer "older astra" --astra-version 6.2 --reasoning ultra \
+    && grep -Fxq 'gpt-6.2-astra' "$astra_capture" \
+    && capture_astra reviewer "oldest astra" --astra-version 6 \
+    && grep -Fxq 'gpt-6-astra' "$astra_capture"; then
+    test_pass "--astra-version selects gpt-6.2-astra and gpt-6-astra"
+else
+    test_fail "--astra-version did not forward the earlier Astra model IDs"
 fi
 
 if (
     cd "$astra_work_dir"
     PATH="$astra_fake_bin:$PATH" ASTRA_CAPTURE_FILE="$astra_capture" CODEX_ORCHESTRATOR_SKIP_UPDATE=1 \
         "$SKILL_DIR/scripts/codex-exec.sh" reviewer "direct shortcut" --astra --reasoning high --service-tier priority >/dev/null 2>&1
-) && grep -Fxq 'gpt-6-astra' "$astra_capture" \
+) && grep -Fxq 'gpt-6.3-astra' "$astra_capture" \
     && grep -Fxq 'model_reasoning_effort="high"' "$astra_capture" \
     && grep -Fxq 'service_tier="fast"' "$astra_capture"; then
     test_pass "Generic --astra shortcut forwards model, reasoning, and priority mapping"

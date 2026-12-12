@@ -1,6 +1,6 @@
 # Codex Orchestrator
 
-> Last updated: 2026-09-19 | Codex CLI v0.155.1 | Models: GPT-6-Astra + GPT-5.6 / GPT-5.5 families
+> Last updated: 2026-12-12 | Codex CLI v0.177.3 | Models: GPT-6.3 Astra (plus 6.2 and 6) + GPT-5.6 / GPT-5.5 families
 
 Spawn specialized OpenAI Codex CLI subagents for focused development tasks. Each profile is passed as process-local developer instructions, so the project's existing `AGENTS.md` hierarchy remains intact.
 
@@ -99,9 +99,9 @@ Billed at standard API rates.
 ./scripts/codex-exec.sh adjudicator "With Linear B and Linear A inscriptions side-by-side, weigh candidate values for this missing sound."
 ```
 
-### GPT-6-Astra
+### GPT-6.3 Astra
 
-Run Astra through any persona with the dedicated launcher:
+Run Astra through any persona with the dedicated launcher. It selects `gpt-6.3-astra`, which needs Codex CLI 0.177.0 or later:
 
 ```bash
 ./scripts/codex-astra.sh list
@@ -109,9 +109,15 @@ Run Astra through any persona with the dedicated launcher:
 ./scripts/codex-astra.sh reviewer "Review the transaction boundary"
 
 ./scripts/codex-astra.sh architect "Design the migration" --reasoning max --service-tier priority
+
+# Persistent mode (6.3 only): one long task, possibly hours of work and substantially more tokens
+./scripts/codex-astra.sh builder "Port the parser to Rust; done when cargo test passes" --reasoning persistent
+
+# An earlier Astra
+./scripts/codex-astra.sh reviewer "Compare with the earlier model" --astra-version 6.2
 ```
 
-Astra provides 12 effort/tier permutations per persona. `priority` maps to Codex CLI's `fast` tier; see `references/codex-models.md` for the full matrix.
+GPT-6.3 Astra provides 14 effort/tier permutations per persona; 6.2 and 6 provide 12, without `persistent`. `priority` maps to Codex CLI's `fast` tier; see `references/codex-models.md` for the full matrix and what 6.3 changed.
 
 ### Session Management
 
@@ -149,8 +155,9 @@ Each profile has a default model and reasoning effort. User flags override these
 
 | Model | ID | ChatGPT Auth | API Key | Notes |
 |-------|----|:---:|:---:|-------|
-| **GPT-6-Astra** | `gpt-6-astra` | Yes | Yes | Most capable for demanding work. Six effort levels; optional priority tier. |
-| **GPT-5.6 Sol** | `gpt-5.6-sol` | Yes (Plus+) | Yes | New flagship. Complex reasoning, agentic workflows. Default for coding/planning profiles. |
+| **GPT-6.3 Astra** | `gpt-6.3-astra` | Yes (Plus+) | Yes | Default in Codex's bundled catalog and most capable. Seven effort levels including `persistent`; optional priority tier; CLI 0.177.0+. |
+| GPT-6.2 Astra / GPT-6 Astra | `gpt-6.2-astra` / `gpt-6-astra` | Yes | Yes | Previous generation. Six effort levels; optional priority tier. |
+| **GPT-5.6 Sol** | `gpt-5.6-sol` | Yes (Plus+) | Yes | GPT-5.6 flagship, now legacy in the Codex catalog. Complex reasoning, agentic workflows. Default for coding/planning profiles. |
 | **GPT-5.6 Terra** | `gpt-5.6-terra` | Yes (all tiers) | Yes | Balanced everyday model. GPT-5.5-class at half the cost. Default for chat. |
 | **GPT-5.6 Luna** | `gpt-5.6-luna` | Yes (Plus+) | Yes | Fastest and most cost-efficient. High-throughput pipelines. |
 | **GPT-5.5** | `gpt-5.5` | Yes | Yes | Previous flagship. 2M context, agentic workflows. Use `--model gpt-5.5` to override. |
@@ -161,7 +168,7 @@ Each profile has a default model and reasoning effort. User flags override these
 
 ### Reasoning Effort Levels
 
-General scale: `none` < `minimal` < `low` < `medium` < `high` < `xhigh` < `max` < `ultra`. Astra supports `low` through `ultra`.
+General scale: `none` < `minimal` < `low` < `medium` < `high` < `xhigh` < `max` < `ultra`. Astra supports `low` through `ultra`; GPT-6.3 Astra adds `persistent`, a long-running mode outside the depth scale.
 
 See `references/codex-models.md` for full model history, capabilities, and reasoning reference.
 
@@ -338,8 +345,8 @@ Every ExecPlan includes:
 | Option | Description |
 |--------|-------------|
 | `--model <model>` | Override model (default: per-profile) |
-| `--astra` | Shortcut for `--model gpt-6-astra` |
-| `--reasoning <level>` | Override reasoning effort: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra` |
+| `--astra` | Shortcut for `--model gpt-6.3-astra` |
+| `--reasoning <level>` | Override reasoning effort: `none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent` (GPT-6.3 Astra only) |
 | `--service-tier <tier>` | Override Codex CLI service tier: `default` or `priority` (not API mode) |
 | `--sandbox <mode>` | `read-only`, `workspace-write`, `danger-full-access` |
 | `--full-auto` | Skip approval prompts |
@@ -404,7 +411,7 @@ codex-orchestrator/
 │   └── subagent-patterns.md
 └── scripts/               # Execution scripts
     ├── codex-exec.sh      # One-shot execution
-    ├── codex-astra.sh     # GPT-6-Astra permutation launcher
+    ├── codex-astra.sh     # GPT-6.3 Astra permutation launcher (--astra-version for 6.2 / 6)
     ├── codex-goal.sh      # Goal draft/run/list workflow
     ├── codex-session.py   # Session management
     ├── codex-status.sh    # Installation check
@@ -422,13 +429,13 @@ npm install -g @openai/codex
 
 ### "Model not supported with ChatGPT account"
 
-Older model names (`codex-mini`, `o3`, `o4-mini`, `gpt-5.3-codex`) have been superseded. Use current models:
+Older model names (`codex-mini`, `o3`, `o4-mini`, `gpt-5.3-codex`) have been superseded. If the model named is `gpt-6.3-astra`, check `codex --version` (it needs 0.177.0 or later), then the account's plan and whether the rollout has reached it. Use current models:
 
 ```bash
-# Most capable (GPT-6-Astra)
+# Most capable (GPT-6.3 Astra)
 ./scripts/codex-astra.sh reviewer "task" --reasoning high
 
-# Recommended (GPT-5.6 Sol)
+# Persona default (GPT-5.6 Sol)
 ./scripts/codex-exec.sh reviewer "task" --model gpt-5.6-sol
 
 # Balanced (GPT-5.6 Terra)
@@ -479,7 +486,7 @@ An interrupted run from an older release may have left an `AGENTS.md` symlink in
 - Narrow the task scope
 - Provide more context in the prompt
 - Try a different profile
-- Use `--model gpt-5.6-sol` with `--reasoning max` for complex tasks
+- Use `--astra --reasoning max` (GPT-6.3 Astra) for the hardest tasks
 
 ## Testing
 
