@@ -81,6 +81,10 @@ def _resolve_path(cited: str, files: dict[str, dict]) -> str | None:
         norm = norm[2:]
     if norm in files:
         return norm
+    # Match exact absolute path recorded in manifest entries (e.g. Codex citing `/abs/repo/src/app.py`).
+    for key, entry in files.items():
+        if entry.get("abs") == cited or entry.get("abs") == norm:
+            return key
     # Never resolve parent-traversal paths (`..`) by suffix.
     if ".." in Path(norm).parts:
         return None

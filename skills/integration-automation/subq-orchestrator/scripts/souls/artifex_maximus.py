@@ -192,7 +192,7 @@ def initial_process(ctx: se.SoulContext, wm: se.WorkingMemory) -> se.MentalRetur
     paradox_counter = ctx.use_soul_memory("paradoxCounter", 0)
     has_pack = bool(wm.get_region("pack"))
 
-    # 1. Single ~190ms SubQ Snap `/v1/systemone` call evaluates intent, scene, effort, and all Bazaar/DreamDaimon booleans!
+    # 1. Single SubQ Snap call (/api/v1/decisions on OpenRouter, /v1/systemone on SubQ) evaluates intent, scene, effort, and all Bazaar/DreamDaimon booleans!
     gate_questions: dict[str, dict[str, Any]] = {
         "scene": {
             "type": "choice",
@@ -267,7 +267,11 @@ def initial_process(ctx: se.SoulContext, wm: se.WorkingMemory) -> se.MentalRetur
         return wm, "brainstorms", {"execute_now": True}
 
     complexity_score = float((gate.get("complexity") or {}).get("score", 1.0))
-    savant_effort = "max" if complexity_score >= 1.55 else ("high" if (complexity_score >= 0.65 or has_pack) else "low")
+    if ctx.route == "openrouter":
+        # OpenRouter caps Savant 1.5 at 32,768 combined tokens; avoid auto-escalating to `max`.
+        savant_effort = "high" if complexity_score >= 1.55 else ("medium" if (complexity_score >= 0.65 or has_pack) else "low")
+    else:
+        savant_effort = "max" if complexity_score >= 1.55 else ("high" if (complexity_score >= 0.65 or has_pack) else "low")
     scene = str((gate.get("scene") or {}).get("choice") or "workspace_craft")
     move = str((gate.get("discourse_move") or {}).get("choice") or "substantive_answer")
     if has_pack and move == "silent_observation":

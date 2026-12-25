@@ -1,0 +1,50 @@
+{
+  "skill_name": "subq-orchestrator",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Run 3 Savant Codex reviewers in parallel over packets/ using BRIEF.md and schema.json with a $5 total cap, and make sure we don't pay if one skips research.",
+      "expected_output": "Quotes with `--estimate` first, then invokes `savant_exec.py codex-batch reviewer packets/ --brief-file BRIEF.md --schema schema.json --parallel 3 --total-usd 5.00 --approved-usd 5.00 --out-dir results/`, relying on default two-stage schema formatting, live shared budget enforcement, --min-commands, and packet coverage verification.",
+      "files": [],
+      "expectations": [
+        "Uses `codex-batch` rather than writing a custom parallel shell loop",
+        "Quotes with `--estimate` before launching paid workers",
+        "Passes `--parallel 3`, `--total-usd 5` (or `5.00`), and `--approved-usd 5` (or `5.00`) once approved",
+        "Does not pass `--raw-codex-schema`, letting safe two-stage `--schema` and `--min-commands` protect against skipped tool use"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "A Savant Codex reviewer was stopped at its $0.75 cap with thread_id 01900000-0000-7000-8000-000000000001 before writing up its final JSON. Continue it with another $0.50 cap without losing its prior lookups.",
+      "expected_output": "Invokes `savant_exec.py codex reviewer \"...\" --resume 01900000-0000-7000-8000-000000000001 --max-usd 0.50` (and --schema if strict JSON is needed), explaining that --resume tracks incremental spend only.",
+      "files": [],
+      "expectations": [
+        "Uses `savant_exec.py codex ... --resume 01900000-0000-7000-8000-000000000001` rather than a bespoke wrapper script",
+        "Sets `--max-usd 0.50` to enforce the incremental cap live",
+        "Does not pass `--ephemeral`"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "We have 60 Linear B names to review using 5 deterministic local Python lookup scripts, then produce a strict JSON adjudication for each name. How should we run this with SubQ Savant?",
+      "expected_output": "Recommends pre-running the 5 deterministic Python lookup scripts locally for $0 to build compact dossiers, then running packed `savant_exec.py run adjudicator --context <dossier> --schema schema.json` (or small 5-6 name `codex-batch` packets if interactive follow-ups are genuinely needed).",
+      "files": [],
+      "expectations": [
+        "Recommends pre-running deterministic local lookups for $0 before invoking Savant",
+        "Recommends packed `run` mode (single call, native `--schema`, ~$0.01-$0.03) when pre-fetched dossiers suffice",
+        "If recommending `codex` / `codex-batch` for follow-ups, specifies small packets (5-6 items) with `--max-usd` / `--total-usd`"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Quote a Savant Codex research run over src/ that will likely take ~120 tool calls so we know the real cost before approving.",
+      "expected_output": "Runs `savant_exec.py codex reviewer \"...\" --context src/ --est-calls 120 --estimate` (using the triangular context-growth model) and reports the peak context tokens and estimated cost before asking for approval.",
+      "files": [],
+      "expectations": [
+        "Passes `--est-calls 120` and `--estimate` to `savant_exec.py codex`",
+        "Does not launch a paid run without approval when above the gate",
+        "Notes that `--max-usd` should be set when launching to enforce the approved ceiling live"
+      ]
+    }
+  ]
+}

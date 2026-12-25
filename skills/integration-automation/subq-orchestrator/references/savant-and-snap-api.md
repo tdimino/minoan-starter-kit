@@ -1,40 +1,49 @@
-# SubQ Savant & SubQ Snap API: Ground-Truth Measurements (2026-12-04)
+# SubQ Savant 1.5 & SubQ Snap 1.3 API: Ground-Truth Measurements (2026-12-25)
 
-All behaviors below were verified live against `https://api.subq.ai/v1` on 2026-12-04.
+All OpenRouter behaviors below were verified live against `https://openrouter.ai/api/v1` on 2026-12-25 (with direct `api.subq.ai` baselines from 2026-12-04).
 
-## 1. Live `/v1/models` Catalog (`api.subq.ai`)
+## 1. OpenRouter Default Catalog (`https://openrouter.ai/api/v1`)
 
-| Model ID | Family | Context Window | Input / 1M | Cached / 1M | Output / 1M |
-|---|---|---|---|---|---|
-| `subq-savant-1.4` | Savant | 4,194,304 | $0.10 | $0.01 | $0.50 |
-| `subq-savant-latest` | Savant | 4,194,304 | $0.10 | $0.01 | $0.50 |
-| `subq-snap-latest` | Snap | 384,000 | $0.04 ($0.08 img) | $0.04 | $0.00 |
-| `subq-snap-1.2` | Snap | 384,000 | $0.04 ($0.08 img) | $0.04 | $0.00 |
-| `subq-snap-1.1` | Snap | 384,000 | $0.04 ($0.08 img) | $0.04 | $0.00 |
-| `subq-snap-preview` | Snap | 384,000 | $0.04 ($0.08 img) | $0.04 | $0.00 |
+| Model ID | Family | Endpoint | Context Window | Max Output | List In / 1M | List Cached / 1M | List Out / 1M |
+|---|---|---|---|---|---|---|---|
+| `subquadratic/subq-savant-1.5` | Savant 1.5 | `POST /api/v1/chat/completions` | 4,194,304 | **32,768** | $0.10 *(promo $0.05)* | $0.01 *(promo $0.005)* | $0.50 *(promo $0.25)* |
+| `subquadratic/subq-snap-1.3` | Snap 1.3 | `POST /api/v1/decisions` | 393,216 (384K) | 0 | $0.04 *(promo $0.02)* | $0.04 | $0.00 |
 
-*(Note: Documentation mentions `subq-snap-1.3`, while `/v1/models` currently serves `subq-snap-latest`, `1.2`, `1.1`, and `preview`. Always alias `snap` -> `subq-snap-latest`.)*
+*(Note: Subquadratic ran a 50% token discount through 2026-12-27 11:59 PM PST. `savant_client.py` overlays live OpenRouter `/api/v1/models` pricing and `top_provider.max_completion_tokens` from the 24h cache populated by `status` or `models --refresh`, and prefers OpenRouter's exact reported `usage.cost` for ledger accounting.)*
 
-## 2. Measured Capabilities on `subq-savant-1.4`
+### Direct SubQ API Fallback (`https://api.subq.ai/v1`, `--via subq`)
+
+| Model ID | Family | Endpoint | Context Window | Max Output | List In / 1M | List Cached / 1M | List Out / 1M |
+|---|---|---|---|---|---|---|---|
+| `subq-savant-1.5` | Savant 1.5 | `POST /v1/chat/completions` | 4,194,304 | 131,072+ | $0.10 | $0.01 | $0.50 |
+| `subq-savant-latest` | Savant (moving alias) | `POST /v1/chat/completions` | 4,194,304 | 131,072+ | $0.10 | $0.01 | $0.50 |
+| `subq-savant-1.4` | Savant 1.4 | `POST /v1/chat/completions` | 4,194,304 | 131,072+ | $0.10 | $0.01 | $0.50 |
+| `subq-snap-1.3` / `subq-snap-latest` | Snap 1.3 | `POST /v1/systemone` | 393,216 (384K) | 0 | $0.04 ($0.08 img) | $0.04 | $0.00 |
+
+*(Note: `subq-snap-1.2`, `subq-snap-1.1`, and `subq-snap-preview` were retired on 2026-12-07 and transparently route to Snap 1.3.)*
+
+## 2. Measured Capabilities on `subquadratic/subq-savant-1.5` (OpenRouter, 2026-12-25)
 
 | Probe | Result | Exact API Observation |
 |---|---|---|
-| SSE streaming + usage | Verified | Passing `"stream": true, "stream_options": {"include_usage": true}` emits a penultimate chunk with `choices: []` and full `usage`: `prompt_tokens`, `completion_tokens`, `prompt_tokens_details.cached_tokens`, and `completion_tokens_details.reasoning_tokens`. Response header carries `x-request-id`. |
-| Reasoning effort | Verified | Mandatory (`"none"` -> HTTP 400). Canonical values: `"low"`, `"high"` (default), `"max"`. Reasoning tokens count inside `completion_tokens`. Server **ignores** `max_reasoning_tokens` and `reasoning.max_tokens`—no wire-level reasoning-token cap exists. |
-| Redacted SSE reasoning | Verified | During thinking, `api.subq.ai` streams `209`-byte `{"delta": {"reasoning": null}}` chunks (~2.5 reasoning tokens/chunk), followed by one encrypted `"reasoning": "rt1.0..."` transition token on the first visible `content` chunk. |
-| Reverse-proxy stream ceiling | **~1,800s (30m)** | `req_proxy_*` sends `: keepalive` every 15s and cleanly terminates HTTP/1.1 chunked streams (`0\r\n\r\n`, no `[DONE]`, no `usage`) at ~1,800s regardless of client `--timeout`. On ~2M–4M-token packs (~12–16 tok/s decode), use `--reasoning low` so `reasoning + answer` completes well under ~23K tokens / 30 min. |
-| Token cap field | Verified | Send `max_tokens` (never `max_completion_tokens`). Omit `temperature` (fixed at `1`). |
-| Strict `json_schema` | Verified | `response_format: {"type": "json_schema", "json_schema": {"name": "answer", "strict": true, "schema": {...}}}` returned exact valid JSON (`{"parity": "odd", "sum": 42}`). |
-| Image attachment | Verified | Standard `{"type": "image_url", "image_url": {"url": "data:image/png;base64,..."}}` works natively; `prompt_tokens_details.multimodal_tokens.image` reports image token count. |
-| PDF attachment | Verified | Standard `{"type": "file", "file": {"filename": "test.pdf", "file_data": "data:application/pdf;base64,..."}}` extracted embedded PDF text (`MINOAN KOTHAR`) directly with no plugin header needed. |
-| Automatic prefix caching | **99.1% cache hit** | Two consecutive calls sharing a 3,328-token `<context_pack>` prefix with different `<task>` suffixes reported `cached_tokens: 0` on call 1 and `cached_tokens: 3328` (out of `3358` total prompt tokens) on call 2—with **no `cache_control` blocks required**. |
+| OpenRouter `/models` metadata | Verified | Canonical slug `subquadratic/subq-savant-1.5-20261221`, single upstream provider `Subquadratic`, `context_length: 4194304`, `top_provider.max_completion_tokens: 32768`, `supports_implicit_caching: true`, `input_modalities: ["text", "image", "file"]`. |
+| Reasoning object & efforts | Verified | Mandatory (`none` rejected). OpenRouter lists all 6 efforts (`minimal`, `low`, `medium`, `high`, `xhigh`, `max`, default `high`). `savant_client.py` sends `"reasoning": {"effort": effort}` on OpenRouter and `"reasoning_effort": effort` on direct SubQ. |
+| Privacy routing | Verified | `"provider": {"data_collection": "deny"}` returns `HTTP 200` on both `subquadratic/subq-savant-1.5` (`/chat/completions`) and `subquadratic/subq-snap-1.3` (`/decisions`), and is sent by default on OpenRouter. |
+| SSE streaming + exact billing | Verified | `"stream": true, "stream_options": {"include_usage": true}` emits full `usage`: `prompt_tokens`, `completion_tokens`, `prompt_tokens_details.cached_tokens`, `completion_tokens_details.reasoning_tokens`, `cost`, and `cost_details`. |
+| **32,768-token OpenRouter output cap** | **Important constraint** | OpenRouter caps combined `reasoning + visible answer` at **32,768 tokens** (SubQ Savant 1.5 averaged ~276K output tokens at `max` effort on Artificial Analysis). Use `--reasoning low` or `--reasoning medium` on OpenRouter for broad/complex prompts so reasoning does not exhaust 32,768 tokens and return empty (`finish_reason=length`). Switch to `--via subq` if a single answer genuinely requires >32K output tokens. |
+| Strict `json_schema` | Verified | `response_format: {"type": "json_schema", "json_schema": {"name": "answer", "strict": true, "schema": {...}}}` returned exact valid JSON (`{"sum": 42}`). |
+| Temperature | Fixed at `1` | Omit `temperature`; OpenRouter drops it and SubQ rejects any value other than `1`. |
+| Images & PDFs | Supported natively | `input_modalities` includes `"image"` and `"file"`. For PDFs on OpenRouter, `savant_client.py` attaches `"plugins": [{"id": "file-parser", "pdf": {"engine": "native"}}]` so OpenRouter never silently bills paid PDF OCR. |
+| Direct SubQ reverse-proxy ceiling (`--via subq`) | **~1,800s (30m)** | `api.subq.ai`'s `req_proxy_*` cleanly terminates SSE streams at ~1,800s regardless of client `--timeout`; on >1.5M-token direct SubQ calls, pass `--reasoning low` and `--pack-order size-desc`. |
 
-## 3. Measured `POST /v1/systemone` Schema (`subq-snap-latest`)
+## 3. Measured `POST /api/v1/decisions` Schema (`subquadratic/subq-snap-1.3`, OpenRouter)
+
+SubQ Snap 1.3 (released 2026-12-07) raised limits from 128 -> **256 questions**, 4 -> **16 images**, and 255 -> **2,500 options per choice**, with lower latency and improved probability calibration. On OpenRouter, Snap uses `POST /api/v1/decisions` (not `/v1/systemone`).
 
 Request:
 ```json
 {
-  "model": "subq-snap-latest",
+  "model": "subquadratic/subq-snap-1.3",
   "state": "<context_pack>...</context_pack>",
   "questions": {
     "touches_auth": {"type": "noul", "instructions": "..."},
@@ -44,9 +53,25 @@ Request:
 }
 ```
 
-Response (`200 OK`):
+Verified live OpenRouter response (`200 OK`, 2026-12-25):
+```json
+{
+  "model": "subquadratic/subq-snap-1.3-20261216",
+  "answers": {
+    "is_blue": {"type": "noul", "noul": 0.9998927116394043}
+  },
+  "usage": {
+    "input_tokens": 94,
+    "output_tokens": 0,
+    "cost": 0.00000188,
+    "is_byok": false
+  },
+  "id": "gen-dec-...",
+  "provider": "Subquadratic"
+}
+```
 - `answers.<key>` returns:
-  - `noul`: `{"type": "noul", "noul": 0.9756}` (float probability of yes; no separate `confidence` field).
+  - `noul`: `{"type": "noul", "noul": 0.9999}` (float probability of yes).
   - `choice`: `{"type": "choice", "choice": "security_review", "probabilities": {...}, "confidence": 0.9916}`.
-  - `score`: `{"type": "score", "score": 1.8378, "legend": {"0": "...", "1": "...", "2": "..."}, "probabilities": {"0": ..., "1": ..., "2": ...}, "confidence": 0.7566}`.
-- `usage`: `{"input_tokens": 207, "output_tokens": 0}`.
+  - `score`: `{"type": "score", "score": 1.8378, "legend": {"0": "...", "1": "...", "2": "..."}, "probabilities": {...}, "confidence": 0.7566}`.
+- `id` in the JSON body serves as `request_id` on OpenRouter (since OpenRouter does not set an `x-request-id` header).

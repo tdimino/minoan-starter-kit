@@ -1,10 +1,11 @@
 """SubQ Savant & SubQ Snap client for subq-orchestrator. Standard library only.
 
-Supports three OpenAI-compatible routes for SubQ Savant (4M context reasoning) plus SubQ Snap (/v1/systemone,
-384K context structured decisions):
-  - subq       https://api.subq.ai/v1           (SUBQ_API_KEY / SUBQUADRATIC_API_KEY) — Savant + Snap
-  - baseten    https://inference.baseten.co/v1  (BASETEN_API_KEY)                     — Savant
-  - anyrouter  https://anyrouter.dev/api/v1     (ANYROUTER_API_KEY)                   — Savant
+Supports OpenRouter (default) and direct OpenAI-compatible routes for SubQ Savant 1.5 (4M context reasoning)
+plus SubQ Snap 1.3 (384K context structured decisions):
+  - openrouter  https://openrouter.ai/api/v1     (OPENROUTER_API_KEY)                  — Savant 1.5 + Snap 1.3 (/decisions)
+  - subq        https://api.subq.ai/v1           (SUBQ_API_KEY / SUBQUADRATIC_API_KEY) — Savant 1.5/1.4 + Snap 1.3 (/systemone)
+  - baseten     https://inference.baseten.co/v1  (BASETEN_API_KEY)                     — Savant
+  - anyrouter   https://anyrouter.dev/api/v1     (ANYROUTER_API_KEY)                   — Savant
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ import json
 import math
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -22,20 +24,36 @@ from pathlib import Path
 
 import context_pack as cp
 
-USER_AGENT = "subq-orchestrator/0.2"
+USER_AGENT = "subq-orchestrator/0.3"
 MODELS_MAX_AGE = 24 * 3600
 RETRYABLE = {408, 429, 500, 502, 503, 504, 529}
 _UNRECORDED_REASONING_RE = re.compile(r"\n*No reasoning for this answer was recorded\.\s*$")
+SNAP_MAX_QUESTIONS = 256
 
 PROVIDERS = {
+    "openrouter": {
+        "name": "OpenRouter",
+        "base_url_env": "OPENROUTER_BASE_URL",
+        "default_base_url": "https://openrouter.ai/api/v1",
+        "key_envs": ("OPENROUTER_API_KEY",),
+        "savant_default": "subquadratic/subq-savant-1.5",
+        "snap_default": "subquadratic/subq-snap-1.3",
+        "snap_endpoint": "/decisions",
+        "served_prefixes": ("subquadratic/subq-savant", "subq-savant"),
+        "supports_snap": True,
+        "supports_pdf": True,
+    },
     "subq": {
         "name": "SubQ",
         "base_url_env": "SUBQ_BASE_URL",
         "default_base_url": "https://api.subq.ai/v1",
         "key_envs": ("SUBQ_API_KEY", "SUBQUADRATIC_API_KEY"),
-        "savant_default": "subq-savant-1.4",
+        "savant_default": "subq-savant-1.5",
+        "snap_default": "subq-snap-latest",
+        "snap_endpoint": "/systemone",
         "served_prefixes": ("subq-savant",),
         "supports_snap": True,
+        "supports_pdf": True,
     },
     "baseten": {
         "name": "Baseten",
@@ -43,21 +61,45 @@ PROVIDERS = {
         "default_base_url": "https://inference.baseten.co/v1",
         "key_envs": ("BASETEN_API_KEY",),
         "savant_default": "subq-savant",
+        "snap_default": None,
+        "snap_endpoint": None,
         "served_prefixes": ("subq-savant", "subquadratic/subq-savant"),
         "supports_snap": False,
+        "supports_pdf": False,
     },
     "anyrouter": {
         "name": "AnyRouter",
         "base_url_env": "ANYROUTER_BASE_URL",
         "default_base_url": "https://anyrouter.dev/api/v1",
         "key_envs": ("ANYROUTER_API_KEY",),
-        "savant_default": "subquadratic/subq-savant-1.4",
+        "savant_default": "subquadratic/subq-savant-1.5",
+        "snap_default": None,
+        "snap_endpoint": None,
         "served_prefixes": ("subq-savant", "subquadratic/subq-savant"),
         "supports_snap": False,
+        "supports_pdf": False,
     },
 }
 
 MODEL_CATALOG = {
+    "subquadratic/subq-savant-1.5": {
+        "family": "savant",
+        "routes": ("openrouter", "anyrouter"),
+        "context_length": 4_194_304,
+        "max_completion_tokens": 32_768,
+        "price_in": 0.10 / 1e6,
+        "price_cached": 0.01 / 1e6,
+        "price_out": 0.50 / 1e6,
+    },
+    "subq-savant-1.5": {
+        "family": "savant",
+        "routes": ("subq",),
+        "context_length": 4_194_304,
+        "max_completion_tokens": 131_072,
+        "price_in": 0.10 / 1e6,
+        "price_cached": 0.01 / 1e6,
+        "price_out": 0.50 / 1e6,
+    },
     "subq-savant-1.4": {
         "family": "savant",
         "routes": ("subq",),
@@ -94,10 +136,28 @@ MODEL_CATALOG = {
         "price_cached": 0.01 / 1e6,
         "price_out": 0.50 / 1e6,
     },
+    "subquadratic/subq-snap-1.3": {
+        "family": "snap",
+        "routes": ("openrouter",),
+        "context_length": 393_216,
+        "max_completion_tokens": 0,
+        "price_in": 0.04 / 1e6,
+        "price_cached": 0.04 / 1e6,
+        "price_out": 0.0,
+    },
+    "subq-snap-1.3": {
+        "family": "snap",
+        "routes": ("subq",),
+        "context_length": 393_216,
+        "max_completion_tokens": 0,
+        "price_in": 0.04 / 1e6,
+        "price_cached": 0.04 / 1e6,
+        "price_out": 0.0,
+    },
     "subq-snap-latest": {
         "family": "snap",
         "routes": ("subq",),
-        "context_length": 384_000,
+        "context_length": 393_216,
         "max_completion_tokens": 0,
         "price_in": 0.04 / 1e6,
         "price_cached": 0.04 / 1e6,
@@ -106,7 +166,7 @@ MODEL_CATALOG = {
     "subq-snap-1.2": {
         "family": "snap",
         "routes": ("subq",),
-        "context_length": 384_000,
+        "context_length": 393_216,
         "max_completion_tokens": 0,
         "price_in": 0.04 / 1e6,
         "price_cached": 0.04 / 1e6,
@@ -115,7 +175,7 @@ MODEL_CATALOG = {
     "subq-snap-1.1": {
         "family": "snap",
         "routes": ("subq",),
-        "context_length": 384_000,
+        "context_length": 393_216,
         "max_completion_tokens": 0,
         "price_in": 0.04 / 1e6,
         "price_cached": 0.04 / 1e6,
@@ -124,7 +184,7 @@ MODEL_CATALOG = {
     "subq-snap-preview": {
         "family": "snap",
         "routes": ("subq",),
-        "context_length": 384_000,
+        "context_length": 393_216,
         "max_completion_tokens": 0,
         "price_in": 0.04 / 1e6,
         "price_cached": 0.04 / 1e6,
@@ -133,12 +193,14 @@ MODEL_CATALOG = {
 }
 
 ALIASES = {
-    "savant": "subq-savant-1.4",
+    "savant": "subquadratic/subq-savant-1.5",
+    "savant-1.5": "subquadratic/subq-savant-1.5",
+    "savant-latest": "subquadratic/subq-savant-1.5",
+    "latest": "subquadratic/subq-savant-1.5",
     "savant-1.4": "subq-savant-1.4",
-    "savant-latest": "subq-savant-latest",
-    "latest": "subq-savant-latest",
-    "snap": "subq-snap-latest",
-    "snap-latest": "subq-snap-latest",
+    "snap": "subquadratic/subq-snap-1.3",
+    "snap-1.3": "subquadratic/subq-snap-1.3",
+    "snap-latest": "subquadratic/subq-snap-1.3",
     "snap-1.2": "subq-snap-1.2",
     "snap-1.1": "subq-snap-1.1",
     "snap-preview": "subq-snap-preview",
@@ -153,9 +215,14 @@ EFFORT_MAP = {
     "max": "max",
 }
 
+OPENROUTER_EFFORTS = ("minimal", "low", "medium", "high", "xhigh", "max")
+
 REASONING_ALLOWANCE = {
+    "minimal": 4_000,
     "low": 16_000,
+    "medium": 24_000,
     "high": 48_000,
+    "xhigh": 64_000,
     "max": 96_000,
 }
 
@@ -203,14 +270,28 @@ def data_dir() -> Path:
 def write_private_file(path: Path, content: str) -> None:
     """Atomically write `content` to `path` with 0o600 permissions (and 0o700 parent dir)."""
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}.{threading.get_ident()}")
+    data = content.encode("utf-8")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
-        os.fchmod(fd, 0o600)
-        os.write(fd, content.encode("utf-8"))
-    finally:
-        os.close(fd)
-    os.replace(tmp, path)
+        try:
+            os.fchmod(fd, 0o600)
+            view = memoryview(data)
+            written = 0
+            while written < len(view):
+                n = os.write(fd, view[written:])
+                if n <= 0:
+                    raise OSError("short write to private file")
+                written += n
+        finally:
+            os.close(fd)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
 
 
 def env_files() -> tuple[Path, ...]:
@@ -304,13 +385,13 @@ def available_routes() -> dict[str, bool]:
 
 
 def select_route(requested: str | None, priority: list[str] | None = None, *, need_snap: bool = False) -> str:
-    order = priority or ["subq", "baseten", "anyrouter"]
+    order = priority or ["openrouter", "subq", "baseten", "anyrouter"]
     if requested:
         if requested not in PROVIDERS:
             raise ClientError(f"unknown provider '{requested}'; choose from: {', '.join(PROVIDERS)}", usage=True)
         if need_snap and not PROVIDERS[requested]["supports_snap"]:
             raise ClientError(
-                f"SubQ Snap (/v1/systemone) requires --via subq (SUBQ_API_KEY), not '{requested}'",
+                f"SubQ Snap requires --via openrouter (OPENROUTER_API_KEY) or --via subq (SUBQ_API_KEY), not '{requested}'",
                 usage=True,
             )
         return requested
@@ -320,7 +401,7 @@ def select_route(requested: str | None, priority: list[str] | None = None, *, ne
             if need_snap and not PROVIDERS[r]["supports_snap"]:
                 continue
             return r
-    return "subq"
+    return "openrouter"
 
 
 def load_api_key(route: str) -> str:
@@ -334,19 +415,85 @@ def load_api_key(route: str) -> str:
     return key
 
 
+def _overlay_cached_openrouter_spec(model_id: str, spec: dict) -> dict:
+    """Overlay live pricing and max_completion_tokens from cached OpenRouter /models when fresh."""
+    cache = data_dir() / "models-openrouter.json"
+    if not cache.exists() or time.time() - cache.stat().st_mtime >= MODELS_MAX_AGE:
+        return spec
+    try:
+        cached = json.loads(cache.read_text(encoding="utf-8"))
+        if cached.get("base_url") != base_url_for("openrouter"):
+            return spec
+        records = cached.get("data") or []
+    except (OSError, json.JSONDecodeError, ClientError):
+        return spec
+    for rec in records:
+        if isinstance(rec, dict) and rec.get("id") == model_id:
+            out = dict(spec)
+            pricing = rec.get("pricing") or {}
+            overlaid_in = False
+            overlaid_cached = False
+            for dst, src in (("price_in", "prompt"), ("price_cached", "input_cache_read"), ("price_out", "completion")):
+                raw_p = pricing.get(src)
+                if raw_p is not None:
+                    try:
+                        val = float(raw_p)
+                        if math.isfinite(val) and val >= 0:
+                            out[dst] = val
+                            if dst == "price_in":
+                                overlaid_in = True
+                            elif dst == "price_cached":
+                                overlaid_cached = True
+                    except (TypeError, ValueError):
+                        pass
+            if overlaid_in and not overlaid_cached:
+                out["price_cached"] = min(out["price_cached"], out["price_in"])
+            ctx_len = rec.get("context_length")
+            if isinstance(ctx_len, int) and ctx_len > 0:
+                out["context_length"] = ctx_len
+            max_comp = (rec.get("top_provider") or {}).get("max_completion_tokens")
+            if isinstance(max_comp, int) and max_comp > 0:
+                out["max_completion_tokens"] = max_comp
+            return out
+    return spec
+
+
 def resolve_model(name: str | None, route: str, *, family: str = "savant") -> dict:
     if not name:
-        model_id = "subq-snap-latest" if family == "snap" else PROVIDERS[route]["savant_default"]
+        model_id = PROVIDERS[route]["snap_default"] if family == "snap" else PROVIDERS[route]["savant_default"]
+        if not model_id:
+            raise ClientError(f"route '{route}' does not support family '{family}'", usage=True)
     else:
         low = name.strip().lower()
         model_id = ALIASES.get(low, name.strip())
         if family == "savant":
-            if route == "subq" and model_id in ("subq-savant", "subquadratic/subq-savant-1.4"):
-                model_id = "subq-savant-1.4"
-            elif route == "baseten" and model_id in ("subq-savant-1.4", "subq-savant-latest", "subquadratic/subq-savant-1.4"):
+            if low in ("savant", "savant-latest", "latest"):
+                model_id = "subq-savant-latest" if (route == "subq" and low != "savant") else PROVIDERS[route]["savant_default"]
+            elif route == "openrouter":
+                if model_id in ("subq-savant-1.5", "subq-savant-latest", "subq-savant"):
+                    model_id = "subquadratic/subq-savant-1.5"
+            elif route == "subq":
+                if model_id in ("subquadratic/subq-savant-1.5", "subq-savant"):
+                    model_id = "subq-savant-1.5"
+                elif model_id == "subquadratic/subq-savant-1.4":
+                    model_id = "subq-savant-1.4"
+            elif route == "baseten" and model_id in (
+                "subquadratic/subq-savant-1.5", "subq-savant-1.5", "subq-savant-1.4",
+                "subq-savant-latest", "subquadratic/subq-savant-1.4",
+            ):
                 model_id = "subq-savant"
-            elif route == "anyrouter" and model_id in ("subq-savant-1.4", "subq-savant-latest", "subq-savant"):
-                model_id = "subquadratic/subq-savant-1.4"
+            elif route == "anyrouter":
+                if model_id in ("subq-savant-1.5", "subq-savant-latest", "subq-savant"):
+                    model_id = "subquadratic/subq-savant-1.5"
+                elif model_id == "subq-savant-1.4":
+                    model_id = "subquadratic/subq-savant-1.4"
+        elif family == "snap":
+            if low in ("snap", "snap-latest"):
+                model_id = PROVIDERS[route]["snap_default"] or model_id
+            elif route == "openrouter" and model_id in ("subq-snap-1.3", "subq-snap-latest"):
+                model_id = "subquadratic/subq-snap-1.3"
+            elif route == "subq" and model_id == "subquadratic/subq-snap-1.3":
+                model_id = "subq-snap-1.3"
 
     spec = MODEL_CATALOG.get(model_id)
     if spec is None:
@@ -360,7 +507,17 @@ def resolve_model(name: str | None, route: str, *, family: str = "savant") -> di
             f"(use `snap` subcommand for Snap models, `run` for Savant models)",
             usage=True,
         )
-    return {"id": model_id, **spec}
+    if route not in spec["routes"]:
+        allowed = ", ".join(spec["routes"])
+        raise ClientError(
+            f"model '{model_id}' is not served on route '{route}' (available on: {allowed}; "
+            f"use '{PROVIDERS[route]['savant_default'] if family == 'savant' else PROVIDERS[route]['snap_default']}' on {route})",
+            usage=True,
+        )
+    resolved = dict(spec)
+    if route == "openrouter":
+        resolved = _overlay_cached_openrouter_spec(model_id, resolved)
+    return {"id": model_id, **resolved}
 
 
 def served_family_ok(served: str, requested_id: str, route: str, *, family: str = "savant") -> bool:
@@ -375,7 +532,7 @@ def served_family_ok(served: str, requested_id: str, route: str, *, family: str 
     return any(s.startswith(pref) for pref in prefixes)
 
 
-def check_effort(effort: str | None) -> str:
+def check_effort(effort: str | None, *, route: str = "openrouter") -> str:
     if effort is None:
         return "high"
     low = effort.strip().lower()
@@ -390,6 +547,8 @@ def check_effort(effort: str | None) -> str:
             f"unsupported reasoning effort '{effort}'; accepted: minimal, low, medium, high, xhigh, max",
             usage=True,
         )
+    if route == "openrouter" and low in OPENROUTER_EFFORTS:
+        return low
     return EFFORT_MAP[low]
 
 
@@ -429,7 +588,17 @@ def compute_savant_cost(usage: dict, model: dict) -> float | None:
 
 
 def compute_snap_cost(usage: dict, model: dict) -> float | None:
-    if not usage or "input_tokens" not in usage:
+    if not usage:
+        return None
+    raw_cost = usage.get("cost")
+    if raw_cost is not None:
+        try:
+            c = float(raw_cost)
+            if math.isfinite(c) and c >= 0:
+                return c
+        except (TypeError, ValueError):
+            pass
+    if "input_tokens" not in usage:
         return None
     inp = max(int(usage.get("input_tokens") or 0), 0)
     return inp * model["price_in"]
@@ -442,15 +611,24 @@ def build_savant_body(
     effort: str,
     max_tokens: int,
     schema: dict | None = None,
+    route: str = "openrouter",
+    has_pdf: bool = False,
 ) -> dict:
     body: dict = {
         "model": model_id,
         "messages": messages,
-        "reasoning_effort": effort,
         "max_tokens": max_tokens,
         "stream": True,
         "stream_options": {"include_usage": True},
     }
+    if route == "openrouter":
+        body["reasoning"] = {"effort": effort}
+        body["provider"] = {"data_collection": "deny"}
+        if has_pdf:
+            # Pin native PDF handling so OpenRouter never silently routes PDFs through a paid OCR engine.
+            body["plugins"] = [{"id": "file-parser", "pdf": {"engine": "native"}}]
+    else:
+        body["reasoning_effort"] = effort
     if schema is not None:
         body["response_format"] = {
             "type": "json_schema",
@@ -517,22 +695,25 @@ def chat(
     body: dict,
     api_key: str,
     *,
-    route: str = "subq",
+    route: str = "openrouter",
     timeout: float = 900,
     retries: int = 2,
     on_text=None,
 ) -> ChatResult:
     """POST /chat/completions and stream SSE chunks. Never retries once stream headers arrive."""
     url = f"{base_url_for(route)}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
+    }
+    if route == "openrouter":
+        headers["X-Title"] = "subq-orchestrator"
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
         method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": USER_AGENT,
-        },
+        headers=headers,
     )
     backoff = float(os.environ.get("SUBQ_ORCH_BACKOFF", "2"))
     attempt = 0
@@ -625,15 +806,23 @@ def chat(
                         result.partial = True
                     result.generation_id = chunk.get("id") or result.generation_id
                     result.model = chunk.get("model") or result.model
+                    result.provider = chunk.get("provider") or result.provider
                     if chunk.get("usage"):
                         result.usage = chunk["usage"]
                     for choice in chunk.get("choices") or []:
                         delta = choice.get("delta") or {}
                         # SubQ Savant redacts chain-of-thought by streaming `{"reasoning": null}` chunks
                         # (~2.5 reasoning tokens/chunk) and one `rt1.0...` signature string on first answer token.
+                        # Guard `reasoning is None` with `not delta.get("content")` so normalized OpenRouter content
+                        # deltas carrying `"reasoning": null` are not miscounted as reasoning ticks.
                         has_reasoning_tick = (
                             bool(delta.get("reasoning"))
-                            or ("reasoning" in delta and delta["reasoning"] is None and not choice.get("finish_reason"))
+                            or (
+                                "reasoning" in delta
+                                and delta["reasoning"] is None
+                                and not delta.get("content")
+                                and not choice.get("finish_reason")
+                            )
                             or bool(delta.get("reasoning_content"))
                             or bool(delta.get("reasoning_details"))
                         )
@@ -683,24 +872,34 @@ def snap(
     questions: dict,
     api_key: str,
     *,
-    route: str = "subq",
+    route: str = "openrouter",
     timeout: float = 120,
     retries: int = 2,
 ) -> SnapResult:
-    """POST /v1/systemone for SubQ Snap structured probabilistic decisions (1-128 questions)."""
-    if not (1 <= len(questions) <= 128):
-        raise ClientError(f"SubQ Snap accepts 1 to 128 questions per request (got {len(questions)})", usage=True)
-    url = f"{base_url_for(route)}/systemone"
-    body = {"model": model_id, "state": state, "questions": questions}
+    """POST /decisions (OpenRouter) or /systemone (SubQ) for SubQ Snap structured probabilistic decisions (1-256 questions)."""
+    if not (1 <= len(questions) <= SNAP_MAX_QUESTIONS):
+        raise ClientError(
+            f"SubQ Snap accepts 1 to {SNAP_MAX_QUESTIONS} questions per request (got {len(questions)})",
+            usage=True,
+        )
+    endpoint = PROVIDERS[route].get("snap_endpoint")
+    if not endpoint:
+        raise ClientError(f"route '{route}' does not support SubQ Snap decisions", usage=True)
+    url = f"{base_url_for(route)}{endpoint}"
+    body: dict = {"model": model_id, "state": state, "questions": questions}
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "User-Agent": USER_AGENT,
+    }
+    if route == "openrouter":
+        body["provider"] = {"data_collection": "deny"}
+        headers["X-Title"] = "subq-orchestrator"
     req = urllib.request.Request(
         url,
         data=json.dumps(body).encode("utf-8"),
         method="POST",
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-            "User-Agent": USER_AGENT,
-        },
+        headers=headers,
     )
     backoff = float(os.environ.get("SUBQ_ORCH_BACKOFF", "2"))
     attempt = 0
@@ -710,13 +909,15 @@ def snap(
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 raw_bytes = resp.read()
                 data = json.loads(raw_bytes.decode("utf-8"))
-                if isinstance(data, dict) and data.get("error"):
+                if not isinstance(data, dict):
+                    raise ClientError(f"Snap API returned unexpected non-object JSON: {type(data).__name__}")
+                if data.get("error"):
                     raise ClientError(f"Snap API error: {_error_message(raw_bytes, api_key)}")
                 return SnapResult(
                     model=str(data.get("model") or model_id),
                     answers=data.get("answers") or {},
                     usage=data.get("usage") or {},
-                    request_id=resp.headers.get("x-request-id") or "",
+                    request_id=resp.headers.get("x-request-id") or str(data.get("id") or ""),
                     seconds=round(time.monotonic() - started, 2),
                 )
         except urllib.error.HTTPError as e:

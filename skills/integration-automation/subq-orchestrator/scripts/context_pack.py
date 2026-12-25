@@ -44,7 +44,7 @@ FORBIDDEN_NAME = re.compile(
 )
 
 SECRET_PATTERNS = [
-    ("OpenRouter key", re.compile(r"sk-or-v1-[A-Za-z0-9]{20,}")),
+    ("OpenRouter key", re.compile(r"sk-or-v1-[A-Za-z0-9_-]{20,}")),
     ("Anthropic key", re.compile(r"sk-ant-[A-Za-z0-9_-]{20,}")),
     ("API key (sk-)", re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9_-]{24,}")),
     ("SubQ key", re.compile(r"\b(?:subq|sqk)_[A-Za-z0-9_-]{20,}", re.I)),
@@ -534,5 +534,5 @@ def attachment(
         pages = _estimate_pdf_pages(data)
         part = {"type": "file", "file": {"filename": real.name, "file_data": f"data:application/pdf;base64,{encoded}"}}
         return AttachmentItem(part, pages * TOKENS_PER_PDF_PAGE, "pdf", shown, scan_str)
-    allowed = "images and PDFs" if allow_pdf else "images (PDF attachments require --via subq)"
+    allowed = "images and PDFs" if allow_pdf else "images (PDF attachments require --via openrouter or --via subq)"
     raise ValueError(f"{p.name}: only {allowed} can be attached on this route")

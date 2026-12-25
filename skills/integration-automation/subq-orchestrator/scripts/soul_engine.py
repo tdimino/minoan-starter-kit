@@ -5,12 +5,12 @@ Implements the canonical Open Souls / Daimonic Soul Engine primitives in zero-de
     `with_monologue`, `with_region`, `without_regions`, `with_only_regions`, `with_regional_order`, `slice`,
     `concat`, `filter`, `map`, `transform`).
   - `create_cognitive_step`: pure functional factory `(WorkingMemory, *args) -> (WorkingMemory, T)`.
-  - System-One Snap Cognitive Steps (`POST /v1/systemone`, 384K window, $0.04/M input, $0 output):
+  - System-One Snap Cognitive Steps (`POST /api/v1/decisions` on OpenRouter or `/v1/systemone` on SubQ, 384K window, $0.04/M list input, $0 output):
       * `mental_query`  — boolean evaluation (`noul` probability >= threshold)
       * `dream_query`   — subconscious / subtle-cue boolean detector (`noul`)
       * `decision`      — categorical choice with probability distribution & confidence (`choice`)
       * `mental_score`  — continuous rubric evaluation (`score`)
-      * `mental_batch`  — 1 to 128 simultaneous mental queries, decisions, and scores in ONE ~180ms call
+      * `mental_batch`  — 1 to 256 simultaneous mental queries, decisions, and scores in ONE call
   - System-Two Savant Cognitive Steps (`POST /v1/chat/completions`, 4M window, mandatory reasoning):
       * `internal_monologue` — private thought (`thinks` action)
       * `internal_dialog`    — persona-scoped inner reflection
@@ -240,7 +240,7 @@ class WorkingMemory:
         return convo
 
     def for_snap_state(self, *, max_tokens: int = SNAP_SAFE_TOKEN_BUDGET) -> str:
-        """Project WorkingMemory into a Snap `/v1/systemone` state string guaranteed to fit Snap's 384K window."""
+        """Project WorkingMemory into a Snap state string guaranteed to fit Snap's 393,216-token window."""
         blocks: list[str] = []
         non_pack_blocks: list[str] = []
         pack_blocks: list[str] = []
@@ -255,30 +255,42 @@ class WorkingMemory:
 
         non_pack_text = "\n\n".join(non_pack_blocks)
         non_pack_tok = cp.estimate_tokens(non_pack_text)
-        remaining_tok = max(max_tokens - non_pack_tok, 16_000)
+        # Keep non-pack history bounded if multi-turn transcripts grow near Snap's limit.
+        max_non_pack = max(max_tokens - 32_000, 32_000)
+        if non_pack_tok > max_non_pack:
+            keep_bytes = max_non_pack * 2
+            enc = non_pack_text.encode("utf-8")
+            non_pack_text = enc[-keep_bytes:].decode("utf-8", "ignore")
+            non_pack_tok = cp.estimate_tokens(non_pack_text)
+        remaining_tok = max(max_tokens - non_pack_tok, 8_000)
 
         if pack_blocks:
             full_pack = "\n\n".join(pack_blocks)
             if cp.estimate_tokens(full_pack) <= remaining_tok:
                 blocks.append(full_pack)
             else:
-                # Summarize file headers + bounded prefix/suffix when a multi-million-token Savant pack is attached.
-                file_headers = re.findall(r'<file path="[^"]+" lines="\d+">', full_pack)
-                char_budget = remaining_tok * 2
-                half = char_budget // 2
+                # Slice strictly by UTF-8 bytes so multi-byte scripts (Greek, Hebrew, Linear A, CJK) never overflow Snap.
+                file_headers = "\n".join(re.findall(r'<file path="[^"]+" lines="\d+">', full_pack)[:200])
+                header_tok = cp.estimate_tokens(file_headers)
+                body_tok = max(remaining_tok - header_tok - 128, 2_000)
+                byte_budget = int(body_tok * 1.8)
+                half = byte_budget // 2
+                raw_bytes = full_pack.encode("utf-8")
+                head_str = raw_bytes[:half].decode("utf-8", "ignore")
+                tail_str = raw_bytes[-half:].decode("utf-8", "ignore")
                 excerpt = (
-                    f"<snap_pack_projection total_files=\"{len(file_headers)}\">\n"
-                    + "\n".join(file_headers[:200])
+                    f'<snap_pack_projection total_files="{len(re.findall(r"<file path=", full_pack))}">\n'
+                    + file_headers
                     + "\n--- HEAD EXCERPT ---\n"
-                    + full_pack[:half]
+                    + head_str
                     + "\n--- TAIL EXCERPT ---\n"
-                    + full_pack[-half:]
+                    + tail_str
                     + "\n</snap_pack_projection>"
                 )
                 blocks.append(excerpt)
 
-        blocks.extend(non_pack_blocks)
-        return "\n\n".join(blocks)
+        blocks.append(non_pack_text)
+        return "\n\n".join(b for b in blocks if b)
 
     def to_dict(self, *, omit_regions: set[str] | None = None) -> dict[str, Any]:
         omit = omit_regions or set()
@@ -391,7 +403,7 @@ class SoulContext:
         pending_perceptions: list[Perception] | None = None,
         state_store: dict[str, Any],
         api_key: str,
-        route: str = "subq",
+        route: str = "openrouter",
         savant_model: dict[str, Any],
         snap_model: dict[str, Any],
         timeout: float = 900.0,
@@ -484,7 +496,7 @@ def create_cognitive_step(
         schema_override: dict[str, Any] | None = None,
         record_memory: bool = True,
     ) -> tuple[WorkingMemory, Any]:
-        eff = sc.check_effort(effort_override or effort)
+        eff = sc.check_effort(effort_override or effort, route=ctx.route)
         ans_tok = answer_tokens_override or answer_tokens
         active_schema = schema_override if schema_override is not None else schema
         max_tok = sc.max_tokens_for(ans_tok, eff, ctx.savant_model)
@@ -499,15 +511,14 @@ def create_cognitive_step(
             effort=eff,
             max_tokens=max_tok,
             schema=active_schema,
+            route=ctx.route,
         )
         res = sc.chat(body, ctx.api_key, route=ctx.route, timeout=ctx.timeout)
-        if res.partial:
-            raise sc.ClientError(f"{step_name} stream failed: {res.error}")
+        est_in = sum(cp.estimate_message_tokens(m) for m in messages)
         raw_reply = clean_savant_text(res.content)
-        if not raw_reply or res.finish_reason == "length":
-            raise sc.ClientError(f"{step_name} returned empty or truncated output (finish={res.finish_reason})")
-
-        cost = sc.compute_savant_cost(res.usage, ctx.savant_model) or 0.0
+        cost = sc.compute_savant_cost(res.usage, ctx.savant_model)
+        if cost is None:
+            cost = est_in * ctx.savant_model["price_in"] + cp.estimate_tokens(raw_reply) * ctx.savant_model["price_out"]
         details = res.usage.get("completion_tokens_details") or {}
         cached = int((res.usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0)
         ctx.telemetry.append(
@@ -522,9 +533,17 @@ def create_cognitive_step(
                 cost=cost,
                 seconds=float(res.timing.get("total_s") or 0.0),
                 request_id=res.request_id or res.generation_id,
-                detail={"effort": eff},
+                detail={"effort": eff, "finish_reason": res.finish_reason},
             )
         )
+        if res.partial:
+            raise sc.ClientError(f"{step_name} stream failed: {res.error}")
+        if not sc.served_family_ok(res.model, ctx.savant_model["id"], ctx.route, family="savant"):
+            raise sc.ClientError(f"{step_name} served by unexpected model ({res.model})")
+        if not raw_reply or res.finish_reason == "length":
+            raise sc.ClientError(f"{step_name} returned empty or truncated output (finish={res.finish_reason})")
+        if res.finish_reason != "stop":
+            raise sc.ClientError(f"{step_name} abnormal finish_reason ({res.finish_reason})")
 
         if post_process is not None:
             mem_item, value = post_process(memory, raw_reply, param)
@@ -551,7 +570,7 @@ def mental_batch(
     step_name: str = "mentalBatch",
     record_memory: bool = True,
 ) -> tuple[WorkingMemory, dict[str, Any]]:
-    """Evaluate 1..128 Snap questions (`noul`, `choice`, `score`) simultaneously over WorkingMemory in ONE `/v1/systemone` call."""
+    """Evaluate 1..256 Snap questions (`noul`, `choice`, `score`) simultaneously over WorkingMemory in ONE Snap call."""
     state_str = memory.for_snap_state()
     res = sc.snap(
         ctx.snap_model["id"],
@@ -561,7 +580,9 @@ def mental_batch(
         route=ctx.route,
         timeout=min(ctx.timeout, 120.0),
     )
-    cost = sc.compute_snap_cost(res.usage, ctx.snap_model) or 0.0
+    cost = sc.compute_snap_cost(res.usage, ctx.snap_model)
+    if cost is None:
+        cost = cp.estimate_tokens(state_str) * ctx.snap_model["price_in"]
     ctx.telemetry.append(
         CallTelemetry(
             kind="snap",
@@ -575,6 +596,11 @@ def mental_batch(
             detail={"questions": list(questions.keys()), "answers": res.answers},
         )
     )
+    if not sc.served_family_ok(res.model, ctx.snap_model["id"], ctx.route, family="snap"):
+        raise sc.ClientError(f"{step_name} served by unexpected Snap model ({res.model})")
+    missing = [q for q in questions if q not in res.answers]
+    if not res.answers or missing:
+        raise sc.ClientError(f"{step_name} returned incomplete Snap answers (missing={missing})")
 
     if not record_memory:
         return memory, res.answers
@@ -853,6 +879,19 @@ def external_actions(
     return next_mem, act_text
 
 
+def _parse_json_object(raw: str, step_name: str) -> dict[str, Any]:
+    s = raw.strip()
+    m = re.match(r"^```(?:json)?\s*\n(.*)\n```\s*$", s, flags=re.S)
+    cleaned = m.group(1).strip() if m else s
+    try:
+        obj = json.loads(cleaned)
+    except json.JSONDecodeError as e:
+        raise sc.ClientError(f"{step_name} returned invalid JSON: {e}") from e
+    if not isinstance(obj, dict):
+        raise sc.ClientError(f"{step_name} expected JSON object, got {type(obj).__name__}")
+    return obj
+
+
 def brainstorm(
     memory: WorkingMemory,
     description: str,
@@ -877,7 +916,7 @@ def brainstorm(
                 content=f"{wm.soul_name} brainstormed: {raw}",
                 metadata={"step": "brainstorm"},
             ),
-            list(json.loads(raw).get("ideas") or []),
+            list(_parse_json_object(raw, "brainstorm").get("ideas") or []),
         ),
         step_name="brainstorm",
         effort=effort,
@@ -952,12 +991,13 @@ def run_soul_turn(
     pack_text: str = "",
     state: dict[str, Any] | None = None,
     api_key: str,
-    route: str = "subq",
+    route: str = "openrouter",
     savant_model: dict[str, Any],
     snap_model: dict[str, Any],
     timeout: float = 900.0,
     run_subprocesses: bool = True,
     max_immediate_transitions: int = 4,
+    telemetry_out: list[CallTelemetry] | None = None,
 ) -> SoulTurnResult:
     """Execute one complete Open Souls perception cycle: MemoryIntegrator -> MentalProcess(es) -> Subprocesses."""
     store = json.loads(json.dumps(state)) if state else {}
@@ -981,6 +1021,8 @@ def run_soul_turn(
         snap_model=snap_model,
         timeout=timeout,
     )
+    if telemetry_out is not None:
+        ctx.telemetry = telemetry_out
 
     # Always refresh transient `core` and `pack` regions before MemoryIntegrator runs.
     if blueprint.personality_markdown:
